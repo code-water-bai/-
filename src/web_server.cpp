@@ -173,6 +173,22 @@ bool containsKeyword(const string& text, const string& keyword) {
     return lowerAscii(text).find(lowerAscii(keyword)) != string::npos;
 }
 
+// 返回报修/投诉状态排序优先级：待处理 > 处理中 > 已完成。
+// 参数 status：工单当前状态。
+// 返回值：数值越小，越靠前显示。
+int workOrderStatusPriority(const string& status) {
+    if (status == "待处理") {
+        return 0;
+    }
+    if (status == "处理中") {
+        return 1;
+    }
+    if (status == "已完成") {
+        return 2;
+    }
+    return 3;
+}
+
 // 把 URL 参数转换为整数；失败时返回默认值。
 int intParam(const httplib::Request& request, const string& name, int defaultValue = 0) {
     if (!request.has_param(name)) {
@@ -792,7 +808,16 @@ private:
                 }
                 items.push_back(&record);
             }
+            // 先按状态分组，再按申请日期倒序；同一天的新工单编号更大，因此排在前面。
             sort(items.begin(), items.end(), [](const RepairRecord* left, const RepairRecord* right) {
+                const int leftPriority = workOrderStatusPriority(left->status);
+                const int rightPriority = workOrderStatusPriority(right->status);
+                if (leftPriority != rightPriority) {
+                    return leftPriority < rightPriority;
+                }
+                if (left->submitDate != right->submitDate) {
+                    return left->submitDate > right->submitDate;
+                }
                 return left->repairId > right->repairId;
             });
             ostringstream json; // 报修列表
@@ -877,7 +902,16 @@ private:
                 }
                 items.push_back(&record);
             }
+            // 先按状态分组，再按投诉日期倒序；同一天的新投诉编号更大，因此排在前面。
             sort(items.begin(), items.end(), [](const ComplaintRecord* left, const ComplaintRecord* right) {
+                const int leftPriority = workOrderStatusPriority(left->status);
+                const int rightPriority = workOrderStatusPriority(right->status);
+                if (leftPriority != rightPriority) {
+                    return leftPriority < rightPriority;
+                }
+                if (left->submitDate != right->submitDate) {
+                    return left->submitDate > right->submitDate;
+                }
                 return left->complaintId > right->complaintId;
             });
             ostringstream json; // 投诉列表
