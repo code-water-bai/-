@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f766e">
+    <title>幸福家园 · 小区物业管理系统</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="loginView" class="login-shell">
+        <section class="login-visual">
+            <div class="brand-mark">幸</div>
+            <div class="login-copy">
+                <p class="eyebrow">COMMUNITY OPERATIONS</p>
+                <h1>让社区管理<br><span>更清晰、更高效</span></h1>
+                <p class="login-description">住户、车位、报修、收费与数据统计统一管理。鼠标点击即可完成日常操作，键盘快捷键让流程更快。</p>
+                <div class="visual-stats">
+                    <div><strong>120+</strong><span>住户档案</span></div>
+                    <div><strong>7</strong><span>业务模块</span></div>
+                    <div><strong>24h</strong><span>数据可查</span></div>
+                </div>
+            </div>
+            <div class="city-art" aria-hidden="true">
+                <div class="sun"></div>
+                <div class="building b1"><i></i><i></i><i></i></div>
+                <div class="building b2"><i></i><i></i><i></i><i></i></div>
+                <div class="building b3"><i></i><i></i></div>
+                <div class="ground"></div>
+            </div>
+        </section>
+
+        <section class="login-panel">
+            <div class="login-card">
+                <div class="mobile-brand"><span>幸</span> 幸福家园物业</div>
+                <p class="eyebrow teal">WELCOME BACK</p>
+                <h2>登录物业管理系统</h2>
+                <p class="muted">使用管理员或住户账号进入你的工作台</p>
+
+                <form id="loginForm" autocomplete="off">
+                    <label class="field-label" for="loginName">登录账号</label>
+                    <div class="input-wrap">
+                        <span class="input-icon">人</span>
+                        <input id="loginName" name="loginName" type="text" placeholder="请输入账号" required>
+                    </div>
+
+                    <label class="field-label" for="password">登录密码</label>
+                    <div class="input-wrap">
+                        <span class="input-icon">锁</span>
+                        <input id="password" name="password" type="password" placeholder="请输入密码" required>
+                    </div>
+
+                    <button id="loginButton" class="primary-btn full" type="submit">
+                        <span>进入系统</span><span class="arrow">→</span>
+                    </button>
+                </form>
+
+                <div class="demo-accounts">
+                    <p>演示账号快速填充</p>
+                    <button type="button" class="demo-chip" data-account="admin" data-password="admin123">
+                        管理员 <b>admin</b>
+                    </button>
+                    <button type="button" class="demo-chip" data-account="R001" data-password="123456">
+                        住户 <b>R001</b>
+                    </button>
+                </div>
+                <p class="login-hint">提示：按 Enter 登录，按 Esc 关闭弹窗。</p>
+            </div>
+        </section>
+    </div>
+
+    <div id="appView" class="app-shell hidden">
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-mark small">幸</div>
+                <div><strong>幸福家园</strong><span>物业运营中心</span></div>
+            </div>
+
+            <nav id="mainNav" class="main-nav" aria-label="主导航">
+                <button class="nav-item active" data-page="dashboard"><span class="nav-icon">▦</span><span>数据概览</span><kbd>1</kbd></button>
+                <button class="nav-item" data-page="community"><span class="nav-icon">⌂</span><span>小区房型</span><kbd>2</kbd></button>
+                <button class="nav-item" data-page="residents"><span class="nav-icon">◉</span><span>住户档案</span><kbd>3</kbd></button>
+                <button class="nav-item" data-page="parking"><span class="nav-icon">P</span><span>停车车位</span><kbd>4</kbd></button>
+                <button class="nav-item" data-page="repairs"><span class="nav-icon">✦</span><span>报修工单</span><kbd>5</kbd></button>
+                <button class="nav-item" data-page="complaints"><span class="nav-icon">!</span><span>投诉服务</span><kbd>6</kbd></button>
+                <button class="nav-item" data-page="fees"><span class="nav-icon">¥</span><span>收费中心</span><kbd>7</kbd></button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-card">
+                    <div id="userAvatar" class="avatar">管</div>
+                    <div class="user-meta"><strong id="userName">admin</strong><span id="userRole">超级管理员</span></div>
+                    <button id="logoutButton" class="icon-btn" title="退出登录">↪</button>
+                </div>
+                <div class="shortcut-note">快捷键：Alt + 1~7 切换页面 · / 搜索 · R 刷新</div>
+            </div>
+        </aside>
+
+        <div class="workspace">
+            <header class="topbar">
+                <div>
+                    <p id="pageEyebrow" class="eyebrow teal">OVERVIEW</p>
+                    <h1 id="pageTitle">数据概览</h1>
+                </div>
+                <div class="top-actions">
+                    <div id="globalSearchWrap" class="search-box hidden">
+                        <span>⌕</span>
+                        <input id="globalSearch" type="search" placeholder="搜索住户编号、姓名、电话...">
+                    </div>
+                    <button id="refreshButton" class="secondary-btn" title="刷新页面 (R)">刷新</button>
+                    <div class="live-pill"><i></i> 本地数据已连接</div>
+                </div>
+            </header>
+
+            <main id="pageContainer" class="page-container" aria-live="polite"></main>
+            <footer class="statusbar">
+                <span id="statusMessage">数据来自本地 C++ 程序</span>
+                <span>Esc 关闭弹窗 · Enter 确认</span>
+            </footer>
+        </div>
+    </div>
+
+    <div id="modalRoot"></div>
+    <div id="toastRoot" class="toast-root"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>

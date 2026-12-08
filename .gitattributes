@@ -1,0 +1,11 @@
+# 统一换行符，避免 Windows / Linux 混用产生整文件 diff
+* text=auto eol=lf
+
+# 二进制文件不做换行转换
+*.exe binary
+*.dll binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.doc binary
+*.docx binary

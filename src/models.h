@@ -1,0 +1,100 @@
+#pragma once
+
+#include <string>
+
+// ============================================================
+// 数据模型模块
+// 作用：集中定义系统所有实体，避免各个模块重复定义数据结构。
+// 设计思路：一个结构体只描述一类真实对象，字段名称直接对应任务书要求。
+// ============================================================
+
+// 系统角色：管理员拥有维护权限，普通住户只能操作自己的业务。
+enum class UserRole {
+    Admin,     // 超级管理员
+    Resident   // 普通住户
+};
+
+// 将角色转换成便于写入文件的字符串。
+// 参数 role：待转换的角色。
+// 返回值：ADMIN 或 RESIDENT。
+inline std::string userRoleToString(UserRole role) {
+    return role == UserRole::Admin ? "ADMIN" : "RESIDENT";
+}
+
+// 将文件中的角色字符串转换成枚举。
+// 参数 text：文件里保存的角色文字。
+// 返回值：ADMIN 对应管理员，其余值都按普通住户处理。
+inline UserRole userRoleFromString(const std::string& text) {
+    return text == "ADMIN" ? UserRole::Admin : UserRole::Resident;
+}
+
+// 小区基本资料。
+struct Community {
+    std::string name;         // 小区名称
+    int buildingCount = 0;   // 楼宇总数
+    std::string address;      // 小区地址
+    double totalArea = 0.0;  // 小区总建筑面积（平方米）
+};
+
+// 房型资料。
+struct RoomType {
+    std::string roomTypeId;   // 房型编号，例如 T01
+    std::string typeName;     // 房型名称，例如 两室一厅
+    double buildingArea = 0;  // 单套建筑面积（平方米）
+};
+
+// 住户资料。
+struct Resident {
+    std::string residentId;       // 住户编号，例如 R001
+    std::string name;             // 住户姓名
+    std::string phone;            // 联系电话
+    std::string address;          // 联系地址
+    std::string roomTypeId;       // 所属房型编号，用于统计房型数量
+    double prepaidAmount = 0;     // 预付款余额
+    double arrearsAmount = 0;     // 欠费金额
+};
+
+// 登录账号。管理员和住户共用登录流程，但角色权限不同。
+struct Account {
+    std::string loginName;   // 登录账号
+    std::string password;    // 登录密码（课程设计演示系统采用明文存储，便于理解）
+    UserRole role = UserRole::Resident; // 账号角色
+    std::string residentId;  // 关联的住户编号；管理员此字段可以为空
+};
+
+// 住户报修记录。
+struct RepairRecord {
+    int repairId = 0;              // 报修单编号
+    std::string residentId;        // 提交报修的住户编号
+    std::string submitDate;        // 报修日期，例如 2026-12-07
+    std::string description;       // 报修内容
+    std::string status;            // 处理状态：待处理/处理中/已完成
+    std::string reply;             // 管理员处理说明
+};
+
+// 住户投诉记录。
+struct ComplaintRecord {
+    int complaintId = 0;           // 投诉单编号
+    std::string residentId;        // 提交投诉的住户编号
+    std::string submitDate;        // 投诉日期
+    std::string description;       // 投诉内容
+    std::string status;            // 处理状态：待处理/处理中/已完成
+    std::string reply;             // 管理员回复
+};
+
+// 停车位资料。
+struct ParkingSpace {
+    std::string parkingId;          // 车位编号，例如 P001
+    std::string residentId;         // 使用该车位的住户编号；空字符串表示空闲
+    std::string location;           // 车位位置，例如 地下一层 A 区
+    double monthlyFee = 0;          // 每月停车费
+};
+
+// 物业收费项目资料。
+struct FeeItem {
+    std::string feeId;        // 收费项目编号
+    std::string name;         // 收费名称
+    double amount = 0;        // 收费金额
+    std::string unit;         // 收费单位：元/月、元/次等
+    std::string cycle;        // 收费周期：每月、每季度、每年等
+};
