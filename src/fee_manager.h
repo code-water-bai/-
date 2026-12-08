@@ -32,8 +32,17 @@ public:
     // 参数 residentId：住户编号。
     void showResidentFeeStatus(const std::string& residentId) const;
 
-    // 管理员向指定住户下发一个收费项目。
+   // ===== 改造核心 =====
+    // 原：管理员下发收费并即时扣费
+    // 改：管理员下发收费，生成待缴账单，不扣预付款
     void chargeResident();
+
+    // 新增：住户查看自己的待缴账单
+    void showResidentBills(const std::string& residentId) const;
+
+    // 原：缴纳总欠费
+    // 改：按账单编号缴费，支持从预付款抵扣
+    void payBill(const std::string& residentId);
 
     // 住户充值预付款。
     // 参数 residentId：住户编号。
@@ -58,4 +67,8 @@ private:
 
     // 生成下一个收费项目编号。
     std::string nextFeeId() const;
+    // 新增：生成下一个账单编号
+    std::string nextBillId() const;
+    // 新增：根据账单号查找账单
+    Bill* findBill(const std::string& billId);
 };
