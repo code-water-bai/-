@@ -199,6 +199,49 @@ button { cursor: pointer; }
 .login-card h2 { margin: 0; font-size: 31px; letter-spacing: -0.035em; }
 .login-card .muted { margin: 10px 0 30px; line-height: 1.7; }
 .mobile-brand { display: none; }
+.auth-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 24px;
+    padding: 5px;
+    border-radius: 13px;
+    background: #edf5f1;
+}
+.auth-tab {
+    flex: 1;
+    height: 39px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 800;
+    transition: .18s ease;
+}
+.auth-tab:hover { color: var(--teal); }
+.auth-tab.active {
+    color: var(--teal);
+    background: white;
+    box-shadow: 0 5px 14px rgba(20, 57, 51, .08);
+}
+.auth-form { display: block; }
+.auth-form.hidden { display: none; }
+.register-note {
+    margin: 12px 0 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.6;
+}
+.input-wrap select {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+}
 .field-label {
     display: block;
     margin: 18px 0 8px;
