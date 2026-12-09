@@ -6,6 +6,7 @@
 #include "../third_party/httplib.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -118,6 +119,16 @@ const FeeItem* findFeeItem(const DataStore& store, const string& feeId) {
     for (const FeeItem& item : store.feeItems) {
         if (item.feeId == feeId) {
             return &item;
+        }
+    }
+    return nullptr;
+}
+
+// 查找待缴账单。
+Bill* findBillMutable(DataStore& store, const string& billId) {
+    for (Bill& bill : store.bills) {
+        if (bill.billId == billId) {
+            return &bill;
         }
     }
     return nullptr;
@@ -362,6 +373,19 @@ private:
                ",\"cycle\":" + jsonText(item.cycle) + "}";
     }
 
+    string billJson(const Bill& bill) const {
+        const Resident* resident = findResident(store_, bill.residentId); // 账单所属住户
+        return "{\"billId\":" + jsonText(bill.billId) +
+               ",\"residentId\":" + jsonText(bill.residentId) +
+               ",\"residentName\":" + jsonText(resident == nullptr ? "未知住户" : resident->name) +
+               ",\"feeItemId\":" + jsonText(bill.feeItemId) +
+               ",\"feeName\":" + jsonText(bill.feeName) +
+               ",\"amount\":" + jsonNumber(bill.amount) +
+               ",\"generateDate\":" + jsonText(bill.generateDate) +
+               ",\"status\":" + jsonText(bill.status) +
+               ",\"payDate\":" + jsonText(bill.payDate) + "}";
+    }
+
     string repairJson(const RepairRecord& record) const {
         const Resident* resident = findResident(store_, record.residentId); // 报修住户
         return "{\"repairId\":" + to_string(record.repairId) +
@@ -542,6 +566,15 @@ private:
                 }
             }
 
+            int pendingBills = 0;            // 待缴账单数量
+            double pendingBillAmount = 0.0;  // 待缴账单金额
+            for (const Bill& bill : store_.bills) {
+                if (bill.status == "待缴费") {
+                    ++pendingBills;
+                    pendingBillAmount += bill.amount;
+                }
+            }
+
             vector<const Resident*> arrearsList; // 欠费住户指针列表
             for (const Resident& resident : store_.residents) {
                 if (resident.arrearsAmount > 0) {
@@ -566,7 +599,9 @@ private:
                  << ",\"repairs\":" << store_.repairs.size()
                  << ",\"complaints\":" << store_.complaints.size()
                  << ",\"openRepairs\":" << openRepairs
-                 << ",\"openComplaints\":" << openComplaints << "}"
+                 << ",\"openComplaints\":" << openComplaints
+                 << ",\"pendingBills\":" << pendingBills
+                 << ",\"pendingBillAmount\":" << jsonNumber(pendingBillAmount) << "}"
                  << ",\"roomTypes\":["; // 房型可视化数据
             for (size_t index = 0; index < store_.roomTypes.size(); ++index) {
                 if (index > 0) {
@@ -1094,6 +1129,42 @@ private:
             sendJson(response, json.str());
         });
 
+        // 账单列表：管理员可查看全部，普通住户只能查看自己的账单。
+        server_.Get("/api/bills", [this](const httplib::Request&, httplib::Response& response) {
+            if (!requireLogin(response)) {
+                return;
+            }
+            const bool admin = isAdmin();             // 是否管理员
+            const string ownId = currentResidentId(); // 当前住户编号
+            vector<const Bill*> items;                 // 过滤后的账单
+            for (const Bill& bill : store_.bills) {
+                if (!admin && bill.residentId != ownId) {
+                    continue;
+                }
+                items.push_back(&bill);
+            }
+            sort(items.begin(), items.end(), [](const Bill* left, const Bill* right) {
+                if (left->status != right->status) {
+                    return left->status == "待缴费";
+                }
+                if (left->generateDate != right->generateDate) {
+                    return left->generateDate > right->generateDate;
+                }
+                return left->billId > right->billId;
+            });
+
+            ostringstream json; // 账单列表
+            json << "{\"ok\":true,\"items\":[";
+            for (size_t index = 0; index < items.size(); ++index) {
+                if (index > 0) {
+                    json << ',';
+                }
+                json << billJson(*items[index]);
+            }
+            json << "]}";
+            sendJson(response, json.str());
+        });
+
         server_.Post("/api/fees/add", [this](const httplib::Request& request, httplib::Response& response) {
             if (!requireAdmin(response)) {
                 return;
@@ -1167,6 +1238,7 @@ private:
             sendJson(response, json.str());
         });
 
+        // 管理员下发收费项目时只生成待缴账单，不立即扣减预付款。
         server_.Post("/api/fees/charge", [this](const httplib::Request& request, httplib::Response& response) {
             if (!requireAdmin(response)) {
                 return;
@@ -1179,14 +1251,28 @@ private:
                 sendError(response, "住户或收费项目不存在");
                 return;
             }
-            if (resident->prepaidAmount >= item->amount) {
-                resident->prepaidAmount -= item->amount;
-            } else {
-                resident->arrearsAmount += item->amount - resident->prepaidAmount;
-                resident->prepaidAmount = 0;
+
+            vector<string> billIds; // 现有账单编号
+            for (const Bill& bill : store_.bills) {
+                billIds.push_back(bill.billId);
             }
+
+            Bill bill; // 新生成的待缴账单
+            bill.billId = nextNumberedId(billIds, "B");
+            bill.residentId = residentId;
+            bill.feeItemId = item->feeId;
+            bill.feeName = item->name;
+            bill.amount = item->amount;
+            bill.generateDate = currentDate();
+            bill.status = "待缴费";
+            bill.payDate.clear();
+            store_.bills.push_back(bill);
+
+            // 同步冗余的总欠费字段，账单明细以 bills 为主。
+            resident->arrearsAmount += item->amount;
             store_.saveAllData();
-            sendJson(response, "{\"ok\":true,\"item\":" + residentJson(*resident) + "}");
+            sendJson(response, "{\"ok\":true,\"message\":\"账单生成成功\",\"bill\":" +
+                                   billJson(bill) + ",\"resident\":" + residentJson(*resident) + "}");
         });
 
         server_.Post("/api/fees/recharge", [this](const httplib::Request& request, httplib::Response& response) {
@@ -1212,32 +1298,62 @@ private:
             sendJson(response, "{\"ok\":true,\"item\":" + residentJson(*resident) + "}");
         });
 
+        // 按账单缴费：优先使用预付款抵扣，余额不足时保留剩余待缴金额。
         server_.Post("/api/fees/pay", [this](const httplib::Request& request, httplib::Response& response) {
             if (!requireLogin(response)) {
                 return;
             }
-            string residentId = textParam(request, "residentId"); // 住户编号
-            if (!isAdmin()) {
-                residentId = currentResidentId();
+            const string billId = textParam(request, "billId"); // 目标账单
+            Bill* bill = findBillMutable(store_, billId);        // 账单指针
+            if (bill == nullptr) {
+                sendError(response, "未找到账单", 404);
+                return;
             }
-            Resident* resident = findResidentMutable(store_, residentId); // 目标住户
+            if (!isAdmin() && bill->residentId != currentResidentId()) {
+                sendError(response, "只能缴纳自己的账单", 403);
+                return;
+            }
+            if (bill->status == "已缴费") {
+                sendError(response, "该账单已缴费，无需重复操作");
+                return;
+            }
+
+            Resident* resident = findResidentMutable(store_, bill->residentId); // 账单所属住户
             if (resident == nullptr) {
-                sendError(response, "未找到住户", 404);
+                sendError(response, "账单所属住户不存在", 404);
                 return;
             }
-            const double amount = doubleParam(request, "amount", 0.0); // 缴费金额
-            if (amount <= 0) {
-                sendError(response, "缴费金额必须大于 0");
-                return;
-            }
-            if (amount >= resident->arrearsAmount) {
-                resident->prepaidAmount += amount - resident->arrearsAmount;
-                resident->arrearsAmount = 0;
+
+            bool complete = false;   // 是否已结清
+            string message;          // 返回给前端的提示
+            if (resident->prepaidAmount >= bill->amount) {
+                resident->prepaidAmount -= bill->amount;
+                resident->arrearsAmount -= bill->amount;
+                if (fabs(resident->arrearsAmount) < 0.01) {
+                    resident->arrearsAmount = 0.0;
+                }
+                bill->status = "已缴费";
+                bill->payDate = currentDate();
+                complete = true;
+                message = "账单已使用预付款全额抵扣";
             } else {
-                resident->arrearsAmount -= amount;
+                const double deducted = resident->prepaidAmount; // 本次可抵扣金额
+                const double unpaid = bill->amount - deducted;   // 剩余待缴金额
+                resident->arrearsAmount -= deducted;
+                if (fabs(resident->arrearsAmount) < 0.01) {
+                    resident->arrearsAmount = 0.0;
+                }
+                resident->prepaidAmount = 0.0;
+                bill->amount = unpaid;
+                message = "预付款已抵扣 " + formatMoney(deducted) + " 元，剩余 " +
+                          formatMoney(unpaid) + " 元仍待缴";
             }
+
             store_.saveAllData();
-            sendJson(response, "{\"ok\":true,\"item\":" + residentJson(*resident) + "}");
+            sendJson(response, "{\"ok\":true,\"message\":" + jsonText(message) +
+                                   ",\"complete\":" + (complete ? "true" : "false") +
+                                   ",\"bill\":" + billJson(*bill) +
+                                   ",\"resident\":" + residentJson(*resident) + "}");
         });
 
         server_.set_error_handler([](const httplib::Request&, httplib::Response& response) {
