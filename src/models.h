@@ -98,3 +98,15 @@ struct FeeItem {
     std::string unit;         // 收费单位：元/月、元/次等
     std::string cycle;        // 收费周期：每月、每季度、每年等
 };
+
+// 待缴账单：管理员下发收费项目后生成，住户按账单缴费。
+struct Bill {
+    std::string billId;        // 账单编号，例如 B001
+    std::string residentId;    // 应缴住户编号
+    std::string feeItemId;     // 来源收费项目编号
+    std::string feeName;       // 收费项目名称（冗余保存，避免项目删除后账单失去名称）
+    double amount = 0;         // 账单金额；部分缴费后改为剩余未缴金额
+    std::string generateDate;  // 账单生成日期
+    std::string status;        // 状态：待缴费/已缴费
+    std::string payDate;       // 缴费日期；未缴费时为空
+};

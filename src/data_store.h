@@ -36,6 +36,7 @@ public:
     std::vector<ComplaintRecord> complaints;     // 投诉记录列表
     std::vector<ParkingSpace> parkingSpaces;     // 车位列表
     std::vector<FeeItem> feeItems;               // 物业收费项目列表
+    std::vector<Bill> bills;                     // 待缴账单列表
 
 private:
     std::string dataDirectory_; // 数据目录路径
@@ -70,6 +71,7 @@ private:
     void loadComplaints();
     void loadParkingSpaces();
     void loadFeeItems();
+    void loadBills();
 
     // 各实体独立的保存函数，使文件格式一目了然。
     void saveCommunity() const;
@@ -80,4 +82,5 @@ private:
     void saveComplaints() const;
     void saveParkingSpaces() const;
     void saveFeeItems() const;
+    void saveBills() const;
 };

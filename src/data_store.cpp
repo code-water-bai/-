@@ -48,6 +48,7 @@ bool DataStore::initialize() {
     loadComplaints();
     loadParkingSpaces();
     loadFeeItems();
+    loadBills();
 
     // 如果账号文件缺失，则根据现有住户重新创建默认账号，避免无法登录。
     bool accountRecovered = false; // 是否补充了缺失账号
@@ -84,6 +85,7 @@ void DataStore::saveAllData() const {
     saveComplaints();
     saveParkingSpaces();
     saveFeeItems();
+    saveBills();
 }
 
 string DataStore::filePath(const string& fileName) const {
@@ -423,6 +425,29 @@ void DataStore::loadFeeItems() {
     }
 }
 
+void DataStore::loadBills() {
+    bills.clear();
+    ifstream input(filePath("bills.txt")); // 账单文件，首次运行时不存在属正常情况
+    if (!input) {
+        return;
+    }
+
+    string line; // 文件中的一行
+    while (getline(input, line)) {
+        const vector<string> fields = splitLine(line); // 拆分后的字段
+        if (fields.size() != 8) {
+            continue;
+        }
+        try {
+            bills.push_back({trim(fields[0]), trim(fields[1]), trim(fields[2]),
+                             trim(fields[3]), stod(trim(fields[4])), trim(fields[5]),
+                             trim(fields[6]), trim(fields[7])});
+        } catch (const exception&) {
+            cout << "跳过一条格式错误的账单记录。\n";
+        }
+    }
+}
+
 void DataStore::saveCommunity() const {
     ofstream output(filePath("community.txt")); // 小区资料输出文件
     if (!output) {
@@ -521,5 +546,20 @@ void DataStore::saveFeeItems() const {
         output << cleanField(item.feeId) << '|' << cleanField(item.name) << '|' << fixed
                << setprecision(2) << item.amount << '|' << cleanField(item.unit) << '|'
                << cleanField(item.cycle) << '\n';
+    }
+}
+
+void DataStore::saveBills() const {
+    ofstream output(filePath("bills.txt")); // 账单输出文件
+    if (!output) {
+        cout << "无法保存 bills.txt。\n";
+        return;
+    }
+    for (const Bill& bill : bills) {
+        output << cleanField(bill.billId) << '|' << cleanField(bill.residentId) << '|'
+               << cleanField(bill.feeItemId) << '|' << cleanField(bill.feeName) << '|'
+               << fixed << setprecision(2) << bill.amount << '|'
+               << cleanField(bill.generateDate) << '|' << cleanField(bill.status) << '|'
+               << cleanField(bill.payDate) << '\n';
     }
 }

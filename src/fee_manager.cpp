@@ -139,7 +139,7 @@ void FeeManager::chargeResident() {
     bill.feeItemId = item->feeId;
     bill.feeName = item->name;
     bill.amount = item->amount;
-    bill.generateDate = getCurrentDate(); // 复用工具函数，没有就写死日期逻辑
+    bill.generateDate = currentDate(); // 复用工具函数，没有就写死日期逻辑
     bill.status = "待缴费";
     bill.payDate = "";
 
@@ -218,7 +218,7 @@ void FeeManager::payBill(const string& residentId) {
 
     // 标记账单已缴
     bill->status = "已缴费";
-    bill->payDate = getCurrentDate();
+    bill->payDate = currentDate();
 
     // 同步减少总欠费冗余字段
     resident->arrearsAmount -= bill->amount;
