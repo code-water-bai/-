@@ -16,6 +16,7 @@ const state = {
     repairs: [],
     complaints: [],
     fees: [],
+    bills: [],
     arrears: []
 };
 
@@ -88,7 +89,9 @@ function statusBadge(status) {
     const map = {
         '待处理': 'badge-pending',
         '处理中': 'badge-progress',
-        '已完成': 'badge-done'
+        '已完成': 'badge-done',
+        '待缴费': 'badge-pending',
+        '已缴费': 'badge-done'
     };
     return `<span class="badge ${map[status] || 'badge-neutral'}">${escapeHtml(status)}</span>`;
 }
@@ -462,7 +465,7 @@ function renderDashboard() {
                     <div class="stat-icon red-bg">¥</div>
                     <div class="label">欠费总额</div>
                     <div class="value">${money(stats.totalArrears)}<small> 元</small></div>
-                    <div class="trend">${stats.arrearsResidents} 名住户存在欠费</div>
+                    <div class="trend">${stats.arrearsResidents} 名住户欠费 · ${stats.pendingBills || 0} 张待缴账单</div>
                     <div class="spark"></div>
                 </article>
                 <article class="stat-card">
@@ -742,14 +745,16 @@ function renderComplaints() {
 
 // ==================== 收费中心 ====================
 async function loadFeesPage() {
-    const [feeData, arrearsData, dashboardData] = await Promise.all([
+    const [feeData, arrearsData, dashboardData, billData] = await Promise.all([
         api('/api/fees'),
         api('/api/arrears'),
-        api('/api/dashboard')
+        api('/api/dashboard'),
+        api('/api/bills')
     ]);
     state.fees = feeData.items;
     state.arrears = arrearsData.items;
     state.dashboard = dashboardData;
+    state.bills = billData.items;
     if (state.session.role !== 'ADMIN') {
         const own = await api('/api/residents');
         state.residents = own.items;
@@ -761,17 +766,21 @@ function renderFees() {
     const isAdmin = state.session.role === 'ADMIN';
     const own = !isAdmin ? state.residents[0] : null;
     const stats = state.dashboard.stats;
+    const pendingBills = state.bills.filter(item => item.status === '待缴费');
+    const pendingAmount = pendingBills.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
     const banner = isAdmin
         ? `<div class="finance-numbers">
                 <div><strong>¥ ${money(stats.totalPrepaid)}</strong><span>预付款合计</span></div>
                 <div><strong>¥ ${money(stats.totalArrears)}</strong><span>欠费合计</span></div>
-                <div><strong>${stats.arrearsResidents}</strong><span>欠费住户</span></div>
+                <div><strong>${pendingBills.length}</strong><span>待缴账单</span></div>
+                <div><strong>¥ ${money(pendingAmount)}</strong><span>待缴金额</span></div>
            </div>`
         : `<div class="finance-numbers">
                 <div><strong>¥ ${money(own?.prepaidAmount)}</strong><span>我的预付款</span></div>
                 <div><strong>¥ ${money(own?.arrearsAmount)}</strong><span>我的欠费</span></div>
-                <div><button class="ghost-btn" data-action="recharge">充值</button></div>
-                <div><button class="primary-btn" data-action="pay">缴费</button></div>
+                <div><strong>${pendingBills.length}</strong><span>待缴账单</span></div>
+                <div><button class="ghost-btn" data-action="recharge">充值预付款</button></div>
            </div>`;
 
     const feeCards = state.fees.map(item => `
@@ -781,9 +790,23 @@ function renderFees() {
             <div class="fee-amount">¥ ${money(item.amount)}</div>
             <div class="fee-cycle">${escapeHtml(item.unit)} · ${escapeHtml(item.cycle)}</div>
             <div class="fee-actions">
-                ${isAdmin ? `<button class="ghost-btn" data-action="charge-fee" data-id="${escapeHtml(item.feeId)}">下发收费</button><button class="danger-btn" data-action="delete-fee" data-id="${escapeHtml(item.feeId)}">删除</button>` : ''}
+                ${isAdmin ? `<button class="ghost-btn" data-action="charge-fee" data-id="${escapeHtml(item.feeId)}">生成账单</button><button class="danger-btn" data-action="delete-fee" data-id="${escapeHtml(item.feeId)}">删除</button>` : ''}
             </div>
         </article>`).join('');
+
+    const billRows = state.bills.length ? state.bills.map(item => `
+        <tr>
+            <td class="strong">${escapeHtml(item.billId)}</td>
+            <td>${escapeHtml(item.residentId)} · ${escapeHtml(item.residentName)}</td>
+            <td>${escapeHtml(item.feeName)}</td>
+            <td class="money ${item.status === '待缴费' ? 'danger' : ''}">¥ ${money(item.amount)}</td>
+            <td>${escapeHtml(item.generateDate)}</td>
+            <td>${statusBadge(item.status)}</td>
+            <td>${escapeHtml(item.payDate || '-')}</td>
+            <td>${!isAdmin && item.status === '待缴费'
+                ? `<button class="ghost-btn" data-action="pay-bill" data-id="${escapeHtml(item.billId)}">预付款抵扣</button>`
+                : (isAdmin && item.status === '待缴费' ? '<span class="badge badge-pending">等待住户缴费</span>' : '-')}</td>
+        </tr>`).join('') : `<tr><td colspan="8">${emptyTable('暂无账单记录')}</td></tr>`;
 
     const arrearsRows = state.arrears.length ? state.arrears.map(item => `
         <tr>
@@ -791,13 +814,13 @@ function renderFees() {
             <td>${escapeHtml(item.name)}</td>
             <td>${escapeHtml(item.address)}</td>
             <td class="money danger">¥ ${money(item.arrearsAmount)}</td>
-            ${isAdmin ? `<td><button class="ghost-btn" data-action="charge-fee" data-id="${escapeHtml(state.fees[0]?.feeId || '')}" data-resident="${escapeHtml(item.residentId)}">下发收费</button></td>` : ''}
+            ${isAdmin ? `<td><button class="ghost-btn" data-action="charge-fee" data-id="${escapeHtml(state.fees[0]?.feeId || '')}" data-resident="${escapeHtml(item.residentId)}">生成账单</button></td>` : ''}
         </tr>`).join('') : `<tr><td colspan="${isAdmin ? 5 : 4}">${emptyTable('当前没有欠费住户')}</td></tr>`;
 
     pageContainer.innerHTML = `
         <div class="page-enter">
             <section class="finance-banner">
-                <div><h3>${isAdmin ? '物业收费运营概览' : '我的费用账户'}</h3><p>${isAdmin ? '收费下发会优先扣除住户预付款，不足部分自动计入欠费。' : '可在线充值预付款，或缴纳当前欠费。'}</p></div>
+                <div><h3>${isAdmin ? '物业账单运营概览' : '我的费用账户'}</h3><p>${isAdmin ? '下发收费只生成待缴账单；住户缴费时优先使用预付款抵扣。' : '待缴账单会显示在这里，可使用预付款余额进行抵扣。'}</p></div>
                 ${banner}
             </section>
 
@@ -808,7 +831,20 @@ function renderFees() {
             <div class="fee-grid">${feeCards || emptyTable('暂无收费项目')}</div>
 
             <section class="panel table-panel">
-                <div class="panel-head"><div><h3>欠费住户排行</h3><p>按欠费金额从高到低排序</p></div></div>
+                <div class="panel-head">
+                    <div><h3>账单记录</h3><p>待缴账单优先显示，最近生成的账单在前</p></div>
+                    <span class="badge badge-pending">待缴 ${pendingBills.length} 张 · ¥ ${money(pendingAmount)}</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th>账单号</th><th>住户</th><th>收费项目</th><th>金额</th><th>生成日期</th><th>状态</th><th>缴费日期</th><th>操作</th></tr></thead>
+                        <tbody>${billRows}</tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="panel table-panel">
+                <div class="panel-head"><div><h3>欠费住户排行</h3><p>总欠费字段与待缴账单同步更新</p></div></div>
                 <div class="table-wrap">
                     <table class="data-table">
                         <thead><tr><th>住户编号</th><th>姓名</th><th>联系地址</th><th>欠费金额</th>${isAdmin ? '<th>操作</th>' : ''}</tr></thead>
@@ -817,7 +853,8 @@ function renderFees() {
                 </div>
             </section>
         </div>`;
-}// ==================== 弹窗表单与交互操作 ====================
+}
+// ==================== 弹窗表单与交互操作 ====================
 function roomTypeOptions(selectedId = '') {
     return state.roomTypes.map(item => `
         <option value="${escapeHtml(item.roomTypeId)}" ${item.roomTypeId === selectedId ? 'selected' : ''}>
@@ -1009,36 +1046,63 @@ function openChargeFeeModal(feeId = '', residentId = '') {
         return;
     }
     openModal({
-        title: '向住户下发收费',
-        subtitle: '优先扣除预付款，不足部分自动计入欠费',
+        title: '为住户生成账单',
+        subtitle: '下发收费只生成待缴账单，不会立即扣减预付款',
         body: `<div class="form-grid">
             <div class="form-group"><label>住户编号</label><input name="residentId" required value="${escapeHtml(residentId)}" placeholder="例如：R001"></div>
             <div class="form-group"><label>收费项目</label><select name="feeId">${feeOptions(feeId)}</select></div>
         </div>`,
-        submitText: '确认下发',
+        submitText: '生成待缴账单',
         async onSubmit(data) {
-            await api('/api/fees/charge', data);
-            toast('收费已下发');
+            const result = await api('/api/fees/charge', data);
+            toast(result.message || '账单已生成');
             await loadCurrentPage();
         }
     });
 }
 
-function openPaymentModal(type) {
-    const isRecharge = type === 'recharge';
+function openRechargeModal() {
     openModal({
-        title: isRecharge ? '充值预付款' : '缴纳欠费',
-        subtitle: isRecharge ? '充值金额将进入当前住户预付款余额' : '多缴金额会自动转入预付款',
+        title: '充值预付款',
+        subtitle: '充值金额将进入当前住户预付款余额，可用于抵扣待缴账单',
         body: `<div class="form-grid"><div class="form-group full"><label>金额（元）</label><input name="amount" type="number" min="0.01" step="0.01" required autofocus></div></div>`,
-        submitText: isRecharge ? '确认充值' : '确认缴费',
+        submitText: '确认充值',
         async onSubmit(data) {
-            await api(isRecharge ? '/api/fees/recharge' : '/api/fees/pay', data);
-            toast(isRecharge ? '充值成功' : '缴费成功');
+            await api('/api/fees/recharge', data);
+            toast('充值成功');
             await loadCurrentPage();
         }
     });
 }
 
+function openBillPaymentModal(billId) {
+    const bill = state.bills.find(item => item.billId === billId);
+    if (!bill) {
+        toast('未找到该账单', 'error');
+        return;
+    }
+    if (bill.status === '已缴费') {
+        toast('该账单已缴费', 'error');
+        return;
+    }
+    openModal({
+        title: `缴纳账单 ${bill.billId}`,
+        subtitle: '系统将优先从预付款余额中抵扣；余额不足时保留剩余待缴金额',
+        body: `<div class="form-grid">
+            <div class="form-group"><label>收费项目</label><input value="${escapeHtml(bill.feeName)}" disabled></div>
+            <div class="form-group"><label>待缴金额</label><input value="¥ ${money(bill.amount)}" disabled></div>
+            <div class="form-group"><label>生成日期</label><input value="${escapeHtml(bill.generateDate)}" disabled></div>
+            <div class="form-group"><label>当前状态</label><input value="${escapeHtml(bill.status)}" disabled></div>
+            <input type="hidden" name="billId" value="${escapeHtml(bill.billId)}">
+        </div>`,
+        submitText: '用预付款抵扣',
+        async onSubmit(data) {
+            const result = await api('/api/fees/pay', data);
+            toast(result.message || '缴费成功');
+            await loadCurrentPage();
+        }
+    });
+}
 // 页面内所有按钮统一通过 data-action 分派，减少重复事件代码。
 pageContainer.addEventListener('click', async event => {
     const button = event.target.closest('[data-action]');
@@ -1100,7 +1164,8 @@ pageContainer.addEventListener('click', async event => {
             }
         });
     }
-    if (action === 'recharge' || action === 'pay') return openPaymentModal(action);
+    if (action === 'recharge') return openRechargeModal();
+    if (action === 'pay-bill') return openBillPaymentModal(button.dataset.id);
 });
 
 // ==================== 键盘快捷键 ====================
