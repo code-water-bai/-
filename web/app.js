@@ -16,8 +16,7 @@ const state = {
     repairs: [],
     complaints: [],
     fees: [],
-    bills: [],
-    arrears: []
+    bills: []
 };
 
 const pageMeta = {
@@ -745,20 +744,16 @@ function renderComplaints() {
 
 // ==================== 收费中心 ====================
 async function loadFeesPage() {
-    const [feeData, arrearsData, dashboardData, billData] = await Promise.all([
+    const [feeData, dashboardData, billData, residentData] = await Promise.all([
         api('/api/fees'),
-        api('/api/arrears'),
         api('/api/dashboard'),
-        api('/api/bills')
+        api('/api/bills'),
+        api('/api/residents')
     ]);
     state.fees = feeData.items;
-    state.arrears = arrearsData.items;
     state.dashboard = dashboardData;
     state.bills = billData.items;
-    if (state.session.role !== 'ADMIN') {
-        const own = await api('/api/residents');
-        state.residents = own.items;
-    }
+    state.residents = residentData.items;
     renderFees();
 }
 
@@ -789,9 +784,10 @@ function renderFees() {
             <h4>${escapeHtml(item.name)}</h4>
             <div class="fee-amount">¥ ${money(item.amount)}</div>
             <div class="fee-cycle">${escapeHtml(item.unit)} · ${escapeHtml(item.cycle)}</div>
-            <div class="fee-actions">
-                ${isAdmin ? `<button class="ghost-btn" data-action="charge-fee" data-id="${escapeHtml(item.feeId)}">生成账单</button><button class="danger-btn" data-action="delete-fee" data-id="${escapeHtml(item.feeId)}">删除</button>` : ''}
-            </div>
+            ${isAdmin ? `<div class="fee-actions">
+                <button class="ghost-btn" data-action="charge-fee" data-id="${escapeHtml(item.feeId)}">生成账单</button>
+                <button class="danger-btn" data-action="delete-fee" data-id="${escapeHtml(item.feeId)}">删除</button>
+            </div>` : ''}
         </article>`).join('');
 
     const billRows = state.bills.length ? state.bills.map(item => `
@@ -808,14 +804,17 @@ function renderFees() {
                 : (isAdmin && item.status === '待缴费' ? '<span class="badge badge-pending">等待住户缴费</span>' : '-')}</td>
         </tr>`).join('') : `<tr><td colspan="8">${emptyTable('暂无账单记录')}</td></tr>`;
 
-    const arrearsRows = state.arrears.length ? state.arrears.map(item => `
+    const residentRows = state.residents.length ? state.residents.map(item => `
         <tr>
             <td class="strong">${escapeHtml(item.residentId)}</td>
             <td>${escapeHtml(item.name)}</td>
+            <td>${escapeHtml(item.phone)}</td>
             <td>${escapeHtml(item.address)}</td>
-            <td class="money danger">¥ ${money(item.arrearsAmount)}</td>
+            <td>${escapeHtml(item.roomTypeName || item.roomTypeId)}</td>
+            <td class="money">¥ ${money(item.prepaidAmount)}</td>
+            <td class="money ${Number(item.arrearsAmount) > 0 ? 'danger' : ''}">¥ ${money(item.arrearsAmount)}</td>
             ${isAdmin ? `<td><button class="ghost-btn" data-action="charge-fee" data-id="${escapeHtml(state.fees[0]?.feeId || '')}" data-resident="${escapeHtml(item.residentId)}">生成账单</button></td>` : ''}
-        </tr>`).join('') : `<tr><td colspan="${isAdmin ? 5 : 4}">${emptyTable('当前没有欠费住户')}</td></tr>`;
+        </tr>`).join('') : `<tr><td colspan="${isAdmin ? 8 : 7}">${emptyTable('暂无住户数据')}</td></tr>`;
 
     pageContainer.innerHTML = `
         <div class="page-enter">
@@ -844,11 +843,14 @@ function renderFees() {
             </section>
 
             <section class="panel table-panel">
-                <div class="panel-head"><div><h3>欠费住户排行</h3><p>总欠费字段与待缴账单同步更新</p></div></div>
+                <div class="panel-head">
+                    <div><h3>${isAdmin ? '全部住户' : '我的住户信息'}</h3><p>${isAdmin ? '管理员可为任意住户生成账单' : '普通住户不显示账单生成入口'}</p></div>
+                    <span class="badge badge-neutral">${state.residents.length} 名住户</span>
+                </div>
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>住户编号</th><th>姓名</th><th>联系地址</th><th>欠费金额</th>${isAdmin ? '<th>操作</th>' : ''}</tr></thead>
-                        <tbody>${arrearsRows}</tbody>
+                        <thead><tr><th>住户编号</th><th>姓名</th><th>电话</th><th>联系地址</th><th>房型</th><th>预付款</th><th>欠费</th>${isAdmin ? '<th>操作</th>' : ''}</tr></thead>
+                        <tbody>${residentRows}</tbody>
                     </table>
                 </div>
             </section>
