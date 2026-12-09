@@ -408,6 +408,104 @@ private:
             sendJson(response, sessionJson());
         });
 
+        // 注册页不需要登录，因此单独提供公开的房型选项接口。
+        server_.Get("/api/register/options", [this](const httplib::Request&, httplib::Response& response) {
+            ostringstream json; // 注册页房型选项
+            json << "{\"ok\":true,\"roomTypes\":[";
+            for (size_t index = 0; index < store_.roomTypes.size(); ++index) {
+                if (index > 0) {
+                    json << ',';
+                }
+                json << roomTypeJson(store_.roomTypes[index]);
+            }
+            json << "]}";
+            sendJson(response, json.str());
+        });
+
+        // 新住户自主注册：创建住户资料和登录账号，并自动登录。
+        server_.Post("/api/register", [this](const httplib::Request& request, httplib::Response& response) {
+            const string name = textParam(request, "name");               // 住户姓名
+            const string phone = textParam(request, "phone");             // 联系电话
+            const string address = textParam(request, "address");         // 联系地址
+            const string roomTypeId = textParam(request, "roomTypeId");   // 房型编号
+            const string password = textParam(request, "password");       // 登录密码
+            const string confirmPassword = textParam(request, "confirmPassword"); // 确认密码
+
+            if (name.empty() || phone.empty() || address.empty()) {
+                sendError(response, "姓名、电话和地址不能为空");
+                return;
+            }
+            if (findRoomType(store_, roomTypeId) == nullptr) {
+                sendError(response, "请选择有效的房型");
+                return;
+            }
+            if (password.size() < 6) {
+                sendError(response, "密码长度不能少于 6 位");
+                return;
+            }
+            if (password != confirmPassword) {
+                sendError(response, "两次输入的密码不一致");
+                return;
+            }
+            for (const Resident& resident : store_.residents) {
+                if (resident.phone == phone) {
+                    sendError(response, "该手机号已经注册");
+                    return;
+                }
+            }
+
+            vector<string> ids; // 现有住户编号
+            for (const Resident& resident : store_.residents) {
+                ids.push_back(resident.residentId);
+            }
+
+            Resident resident; // 新注册住户
+            resident.residentId = nextNumberedId(ids, "R");
+            resident.name = name;
+            resident.phone = phone;
+            resident.address = address;
+            resident.roomTypeId = roomTypeId;
+            resident.prepaidAmount = 0.0;
+            resident.arrearsAmount = 0.0;
+
+            store_.residents.push_back(resident);
+            store_.accounts.push_back({resident.residentId, password, UserRole::Resident, resident.residentId});
+            store_.saveAllData();
+
+            auth_.logout();
+            auth_.login(resident.residentId, password);
+            sendJson(response, "{\"ok\":true,\"message\":\"注册成功\",\"residentId\":" +
+                                   jsonText(resident.residentId) + ",\"session\":" + sessionJson() + "}");
+        });
+
+        // 当前登录账号修改自己的密码。
+        server_.Post("/api/change-password", [this](const httplib::Request& request, httplib::Response& response) {
+            if (!requireLogin(response)) {
+                return;
+            }
+            const string oldPassword = textParam(request, "oldPassword");         // 旧密码
+            const string newPassword = textParam(request, "newPassword");         // 新密码
+            const string confirmPassword = textParam(request, "confirmPassword"); // 确认新密码
+
+            if (newPassword.size() < 6) {
+                sendError(response, "新密码长度不能少于 6 位");
+                return;
+            }
+            if (newPassword != confirmPassword) {
+                sendError(response, "两次输入的新密码不一致");
+                return;
+            }
+            if (newPassword == oldPassword) {
+                sendError(response, "新密码不能与旧密码相同");
+                return;
+            }
+            if (!auth_.changePassword(oldPassword, newPassword)) {
+                sendError(response, "旧密码错误", 403);
+                return;
+            }
+            sendJson(response, "{\"ok\":true,\"message\":\"密码修改成功\"}");
+        });
+
         server_.Get("/api/dashboard", [this](const httplib::Request&, httplib::Response& response) {
             if (!requireLogin(response)) {
                 return;

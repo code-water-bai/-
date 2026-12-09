@@ -35,12 +35,16 @@ const loginView = document.getElementById('loginView');
 const appView = document.getElementById('appView');
 const loginForm = document.getElementById('loginForm');
 const loginButton = document.getElementById('loginButton');
+const registerForm = document.getElementById('registerForm');
+const registerButton = document.getElementById('registerButton');
+const loginExtras = document.getElementById('loginExtras');
 const modalRoot = document.getElementById('modalRoot');
 const toastRoot = document.getElementById('toastRoot');
 const globalSearch = document.getElementById('globalSearch');
 const globalSearchWrap = document.getElementById('globalSearchWrap');
 
 let searchTimer = null; // 搜索输入防抖计时器
+let registerOptionsLoaded = false; // 注册房型是否已经加载
 
 // 调用后端 API。
 // path 为接口路径，data 存在时使用 POST 表单提交。
@@ -219,6 +223,68 @@ document.querySelectorAll('.demo-chip').forEach(button => {
     });
 });
 
+// 切换登录与注册表单。
+async function switchAuthView(view) {
+    const isRegister = view === 'register';
+    document.querySelectorAll('.auth-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.authView === view);
+    });
+    loginForm.classList.toggle('hidden', isRegister);
+    registerForm.classList.toggle('hidden', !isRegister);
+    loginExtras.classList.toggle('hidden', isRegister);
+    document.getElementById('authEyebrow').textContent = isRegister ? 'CREATE ACCOUNT' : 'WELCOME BACK';
+    document.getElementById('authTitle').textContent = isRegister ? '注册住户账号' : '登录物业管理系统';
+    document.getElementById('authSubtitle').textContent = isRegister
+        ? '填写住户资料后即可创建普通住户账号'
+        : '使用管理员或住户账号进入你的工作台';
+    if (isRegister) {
+        await loadRegisterOptions();
+    }
+}
+
+// 注册页需要公开的房型列表，首次进入注册页时加载。
+async function loadRegisterOptions() {
+    if (registerOptionsLoaded) return;
+    const select = document.getElementById('registerRoomType');
+    try {
+        const data = await api('/api/register/options');
+        state.roomTypes = data.roomTypes;
+        select.innerHTML = '<option value="">请选择房型</option>' + data.roomTypes.map(item =>
+            `<option value="${escapeHtml(item.roomTypeId)}">${escapeHtml(item.roomTypeId)} · ${escapeHtml(item.typeName)} · ${money(item.buildingArea)} 平方米</option>`
+        ).join('');
+        registerOptionsLoaded = true;
+    } catch (error) {
+        select.innerHTML = '<option value="">房型加载失败</option>';
+        toast(error.message, 'error');
+    }
+}
+
+document.querySelectorAll('.auth-tab').forEach(tab => {
+    tab.addEventListener('click', () => switchAuthView(tab.dataset.authView));
+});
+
+// 住户自主注册，成功后自动登录。
+registerForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(registerForm).entries());
+    if (data.password !== data.confirmPassword) {
+        toast('两次输入的密码不一致', 'error');
+        return;
+    }
+    registerButton.disabled = true;
+    try {
+        const result = await api('/api/register', data);
+        const session = await api('/api/session');
+        state.session = session;
+        showApp();
+        toast(`注册成功，住户编号为 ${result.residentId}`);
+    } catch (error) {
+        toast(error.message, 'error');
+    } finally {
+        registerButton.disabled = false;
+    }
+});
+
 // 显示主应用。
 function showApp() {
     loginView.classList.add('hidden');
@@ -237,6 +303,7 @@ function showLogin() {
     state.search = '';
     globalSearch.value = '';
     closeModal();
+    switchAuthView('login');
 }
 
 // 切换页面。
@@ -309,6 +376,27 @@ document.getElementById('logoutButton').addEventListener('click', async () => {
     }
     showLogin();
     toast('已退出登录');
+});
+
+// 修改当前登录账号密码。
+document.getElementById('passwordButton').addEventListener('click', () => {
+    openModal({
+        title: '修改登录密码',
+        subtitle: `当前账号：${state.session?.loginName || ''}`,
+        body: `<div class="form-grid">
+            <div class="form-group full"><label>旧密码</label><input name="oldPassword" type="password" required></div>
+            <div class="form-group"><label>新密码</label><input name="newPassword" type="password" minlength="6" required></div>
+            <div class="form-group"><label>确认新密码</label><input name="confirmPassword" type="password" minlength="6" required></div>
+        </div>`,
+        submitText: '确认修改',
+        async onSubmit(data) {
+            if (data.newPassword !== data.confirmPassword) {
+                throw new Error('两次输入的新密码不一致');
+            }
+            await api('/api/change-password', data);
+            toast('密码修改成功');
+        }
+    });
 });
 
 globalSearch.addEventListener('input', () => {
