@@ -147,14 +147,8 @@ void DataStore::seedSampleData() {
         resident.roomTypeId = roomTypes[(index - 1) % roomTypes.size()].roomTypeId;
         resident.prepaidAmount = 100.0 + (index % 4) * 150.0;
 
-        // 制造一些有欠费和没有欠费的数据，便于测试查询和排序。
-        if (index % 5 == 0) {
-            resident.arrearsAmount = (index % 8) * 55.5;
-        } else if (index % 3 == 0) {
-            resident.arrearsAmount = 20.0 + index;
-        } else {
-            resident.arrearsAmount = 0.0;
-        }
+        // 初始状态所有住户均无欠费；欠费由后续下发账单产生。
+        resident.arrearsAmount = 0.0;
         residents.push_back(resident);
     }
 
