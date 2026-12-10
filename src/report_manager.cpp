@@ -90,7 +90,8 @@ void ReportManager::queryArrears() const {
     int count = 0;       // 匹配住户数
     double sum = 0.0;    // 匹配住户欠费合计
     for (const Resident& resident : store_.residents) {
-        if (resident.arrearsAmount >= minimum) {
+        if (resident.arrearsAmount > 0 &&
+            resident.arrearsAmount >= minimum) {
             cout << padCell(resident.residentId, 10) << padCell(resident.name, 14)
                  << padCell(resident.phone, 17) << padCell(resident.address, 30)
                  << formatMoney(resident.arrearsAmount) << '\n';
