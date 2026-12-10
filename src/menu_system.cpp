@@ -493,9 +493,11 @@ void MenuSystem::feeResidentMenu(const string& residentId) {
         cout << "2. 查询我的预付款和欠费\n";
         cout << "3. 充值预付款\n";
         cout << "4. 缴纳欠费\n";
+        cout << "5. 查看我的待缴账单\n";  // 新增
+        cout << "6. 按账单号缴费\n";      // 新增
         cout << "0. 返回上级菜单\n";
         printSeparator();
-        const int choice = readInt("请选择：", 0, 4); // 子菜单编号
+        const int choice = readInt("请选择：", 0, 6); // 子菜单编号
         if (choice == 0) {
             return;
         }
@@ -511,6 +513,12 @@ void MenuSystem::feeResidentMenu(const string& residentId) {
             break;
         case 4:
             feeManager_.payArrears(residentId);
+            break;
+        case 5: //新增
+            feeManager_.showResidentBills(residentId);
+            break;
+        case 6: //新增
+            feeManager_.payBill(residentId);
             break;
         default:
             break;
