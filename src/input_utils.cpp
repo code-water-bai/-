@@ -6,6 +6,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 
 using namespace std;
 
@@ -30,16 +31,23 @@ string sanitizeText(const string& text) {
     }
     return trim(result);
 }
+// 统一处理控制台输入异常
+static string readConsoleLine() {
+    string input;
+    if (getline(cin, input)) {
+        return input;
+    }
+    if (cin.eof() && !cin.bad()) {
+        throw InputEnded{};
+    }
+    throw runtime_error("控制台输入读取失败。");
+}
 
 // 统一读取整行，避免 getline 和 cin >> 混用导致残留换行符。
 string readLine(const string& prompt, bool allowEmpty) {
     while (true) {
         cout << prompt;
-        string input; // 保存用户输入
-        if (!getline(cin, input)) {
-            return "";
-        }
-        input = trim(input);
+        string input = trim(readConsoleLine());
         if (input.empty() && !allowEmpty) {
             cout << "输入不能为空，请重新输入。\n";
             continue;
@@ -155,9 +163,7 @@ void printSeparator(int length, char symbol) {
     cout << string(length, symbol) << '\n';
 }
 
-// 所有输入都采用 getline，因此缓冲区中通常没有残留字符；getline 会等待一次回车。
 void waitForEnter() {
     cout << "\n按回车键返回...";
-    string dummy; // 仅用于接收回车
-    getline(cin, dummy);
+    readConsoleLine();
 }

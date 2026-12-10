@@ -8,6 +8,7 @@
 #include <windows.h>
 #endif
 
+#include "input_utils.h"
 using namespace std;
 
 // 程序入口。
@@ -30,7 +31,12 @@ int main() {
         MenuSystem menu(store); // 菜单系统对象
         menu.run();
         return 0;
-    } catch (const exception& error) {
+    }
+    catch (const InputEnded&) {
+        cout << "\n输入已结束，系统已退出。\n";
+        return 0;
+    }
+    catch (const exception& error) {
         cerr << "程序发生异常：" << error.what() << '\n';
         return 1;
     }
