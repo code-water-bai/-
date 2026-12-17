@@ -211,10 +211,11 @@ int workOrderStatusPriority(const string& status) {
     if (status == "待处理" || status == "已受理待派单" || status == "已受理待跟进") {
         return 0;
     }
-    if (status == "处理中" || status == "已派单师傅上门中" || status == "现场维修处理中") {
+    if (status == "处理中" || status == "已派单师傅上门中" || status == "现场维修处理中" ||
+        status == "已分派专人核实" || status == "核实中待反馈") {
         return 1;
     }
-    if (status == "维修完成待确认") {
+    if (status == "维修完成待确认" || status == "处理完成待确认") {
         return 2;
     }
     if (status == "已完成" || status == "已结案") {
@@ -444,7 +445,11 @@ private:
                ",\"description\":" + jsonText(record.description) +
                ",\"status\":" + jsonText(record.status) +
                ",\"reply\":" + jsonText(record.reply) +
-               ",\"acceptTime\":" + jsonText(record.acceptTime) + "}";
+               ",\"acceptTime\":" + jsonText(record.acceptTime) +
+               ",\"assignTime\":" + jsonText(record.assignTime) +
+               ",\"verifyTime\":" + jsonText(record.verifyTime) +
+               ",\"resolveTime\":" + jsonText(record.resolveTime) +
+               ",\"closeTime\":" + jsonText(record.closeTime) + "}";
     }
 
     void registerRoutes() {        server_.Get("/api/health", [](const httplib::Request&, httplib::Response& response) {
@@ -1161,8 +1166,18 @@ private:
                         sendError(response, "处理状态和回复不能为空");
                         return;
                     }
-                    if (record.acceptTime.empty()) {
-                        record.acceptTime = currentDateTimeText();
+                    // 按推进到的状态写入对应节点时间，兼容历史三级状态。
+                    const string stamp = currentDateTimeText();
+                    if (record.status == "已受理待跟进" || record.status == "待处理") {
+                        if (record.acceptTime.empty()) record.acceptTime = stamp;
+                    } else if (record.status == "已分派专人核实" || record.status == "处理中") {
+                        record.assignTime = stamp;
+                    } else if (record.status == "核实中待反馈") {
+                        record.verifyTime = stamp;
+                    } else if (record.status == "处理完成待确认") {
+                        record.resolveTime = stamp;
+                    } else if (record.status == "已结案" || record.status == "已完成") {
+                        record.closeTime = stamp;
                     }
                     store_.saveAllData();
                     sendJson(response, "{\"ok\":true,\"item\":" + complaintJson(record) + "}");

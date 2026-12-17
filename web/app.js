@@ -106,6 +106,9 @@ function statusBadge(status) {
         '已派单师傅上门中': 'badge-progress',
         '现场维修处理中': 'badge-progress',
         '维修完成待确认': 'badge-review',
+        '已分派专人核实': 'badge-progress',
+        '核实中待反馈': 'badge-progress',
+        '处理完成待确认': 'badge-review',
         '已结案': 'badge-done'
     };
     return `<span class="badge ${map[status] || 'badge-neutral'}">${escapeHtml(status || '未知')}</span>`;
@@ -118,6 +121,15 @@ const REPAIR_STAGES = [
     { status: '现场维修处理中', time: 'onSiteTime', label: '现场维修中' },
     { status: '维修完成待确认', time: 'finishTime', label: '维修完成待确认' },
     { status: '已结案', time: 'closeTime', label: '工单已结案' }
+];
+
+// 投诉五级流程节点，按推进顺序排列；与报修流程相互独立。
+const COMPLAINT_STAGES = [
+    { status: '已受理待跟进', time: 'acceptTime', label: '物业已受理' },
+    { status: '已分派专人核实', time: 'assignTime', label: '已分派专人核实' },
+    { status: '核实中待反馈', time: 'verifyTime', label: '核实中待反馈' },
+    { status: '处理完成待确认', time: 'resolveTime', label: '处理完成待确认' },
+    { status: '已结案', time: 'closeTime', label: '投诉已结案' }
 ];
 
 // 生成工单流程时间线：已到达的节点显示时间，当前节点高亮。
@@ -899,43 +911,71 @@ async function loadComplaintsPage() {
 
 function renderComplaints() {
     const isAdmin = state.session.role === 'ADMIN';
-    // 兼容新旧状态：受理待跟进算待处理，已结案算完成。
-    const accepted = state.complaints.filter(item => ['已受理待跟进', '待处理'].includes(item.status)).length;
-    const processing = state.complaints.filter(item => item.status === '处理中').length;
-    const done = state.complaints.filter(item => ['已结案', '已完成'].includes(item.status)).length;
+    // 统计卡按五级流程统计，兼容历史三级状态。
+    const count = statusList => state.complaints.filter(item => statusList.includes(item.status)).length;
+    const accepted = count(['已受理待跟进', '待处理']);
+    const assigned = count(['已分派专人核实', '处理中']);
+    const verifying = count(['核实中待反馈']);
+    const resolving = count(['处理完成待确认']);
+    const closed = count(['已结案', '已完成']);
     const rows = state.complaints.length ? state.complaints.map(item => `
         <tr>
-            <td class="strong">#${item.complaintId}</td>
+            <td class="strong"><button class="link-btn" data-action="view-complaint" data-id="${item.complaintId}">#${item.complaintId}</button></td>
             <td>${escapeHtml(item.residentId)} · ${escapeHtml(item.residentName)}</td>
             <td>${escapeHtml(item.submitDate)}</td>
             <td>${escapeHtml(item.description)}</td>
             <td>${statusBadge(item.status)}</td>
             <td>${item.acceptTime ? escapeHtml(item.acceptTime) : '<span class="muted">—</span>'}</td>
-            <td>${escapeHtml(item.reply)}</td>
-            <td>${isAdmin ? `<button class="ghost-btn" data-action="process-complaint" data-id="${item.complaintId}" data-status="${escapeHtml(item.status)}" data-reply="${escapeHtml(item.reply)}">处理</button>` : ''}</td>
-        </tr>`).join('') : `<tr><td colspan="8">${emptyTable('暂无投诉记录')}</td></tr>`;
+            <td>
+                <div class="actions">
+                    <button class="ghost-btn" data-action="view-complaint" data-id="${item.complaintId}">时间线</button>
+                    ${isAdmin ? `<button class="ghost-btn" data-action="process-complaint" data-id="${item.complaintId}" data-status="${escapeHtml(item.status)}" data-reply="${escapeHtml(item.reply)}">处理</button>` : ''}
+                </div>
+            </td>
+        </tr>`).join('') : `<tr><td colspan="7">${emptyTable('暂无投诉记录')}</td></tr>`;
 
     pageContainer.innerHTML = `
         <div class="page-enter">
-            <div class="stats-grid" style="margin-top:0">
+            <div class="stats-grid stats-grid-5" style="margin-top:0">
                 <div class="stat-card"><div class="stat-icon amber-bg">受</div><div class="label">已受理待跟进</div><div class="value">${accepted}<small> 单</small></div></div>
-                <div class="stat-card"><div class="stat-icon blue-bg">中</div><div class="label">处理中</div><div class="value">${processing}<small> 单</small></div></div>
-                <div class="stat-card"><div class="stat-icon teal-bg">结</div><div class="label">已结案</div><div class="value">${done}<small> 单</small></div></div>
-                <div class="stat-card"><div class="stat-icon red-bg">总</div><div class="label">投诉总数</div><div class="value">${state.complaints.length}<small> 单</small></div></div>
+                <div class="stat-card"><div class="stat-icon blue-bg">派</div><div class="label">已分派核实</div><div class="value">${assigned}<small> 单</small></div></div>
+                <div class="stat-card"><div class="stat-icon blue-bg">核</div><div class="label">核实中</div><div class="value">${verifying}<small> 单</small></div></div>
+                <div class="stat-card"><div class="stat-icon amber-bg">复</div><div class="label">完成待确认</div><div class="value">${resolving}<small> 单</small></div></div>
+                <div class="stat-card"><div class="stat-icon teal-bg">结</div><div class="label">已结案</div><div class="value">${closed}<small> 单</small></div></div>
             </div>
             <div class="toolbar">
-                <div class="toolbar-left"><h3 style="margin:0;font-size:17px">住户投诉报表</h3></div>
+                <div class="toolbar-left"><h3 style="margin:0;font-size:17px">住户投诉报表</h3><span class="badge badge-neutral">共 ${state.complaints.length} 单</span></div>
                 <div class="toolbar-right"><button class="primary-btn" data-action="create-complaint">＋ 新建投诉</button></div>
             </div>
             <section class="panel">
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>投诉号</th><th>住户</th><th>日期</th><th>投诉内容</th><th>状态</th><th>受理时间</th><th>物业回复</th><th>操作</th></tr></thead>
+                        <thead><tr><th>投诉号</th><th>住户</th><th>日期</th><th>投诉内容</th><th>当前状态</th><th>受理时间</th><th>操作</th></tr></thead>
                         <tbody>${rows}</tbody>
                     </table>
                 </div>
             </section>
         </div>`;
+}
+
+// 打开投诉单详情，展示五级流程时间线。
+function openComplaintDetail(complaintId) {
+    const record = state.complaints.find(item => item.complaintId === complaintId);
+    if (!record) return;
+    const body = `
+        <div class="detail-grid">
+            <div class="detail-item"><span>投诉单号</span><strong>#${record.complaintId}</strong></div>
+            <div class="detail-item"><span>住户</span><strong>${escapeHtml(record.residentName)}（${escapeHtml(record.residentId)}）</strong></div>
+            <div class="detail-item"><span>提交日期</span><strong>${escapeHtml(record.submitDate)}</strong></div>
+            <div class="detail-item"><span>当前状态</span><strong>${statusBadge(record.status)}</strong></div>
+        </div>
+        <div class="detail-section"><h4>投诉内容</h4><p>${escapeHtml(record.description)}</p></div>
+        <div class="detail-section"><h4>物业回复</h4><p>${escapeHtml(record.reply || '-')}</p></div>
+        <div class="detail-section">
+            <h4>处理流程时间线</h4>
+            <ul class="timeline">${timelineHtml(record, COMPLAINT_STAGES)}</ul>
+        </div>`;
+    openModal({ title: `投诉单 #${record.complaintId}`, subtitle: '流程进度与节点时间', body, submitText: '关闭', onSubmit: () => {} });
 }
 
 // ==================== 收费中心 ====================
@@ -1202,11 +1242,8 @@ function openProcessComplaint(button) {
         title: `处理投诉单 #${button.dataset.id}`,
         subtitle: '更新处理状态和物业回复',
         body: `<div class="form-grid">
-            <div class="form-group full"><label>处理状态</label><select name="status">
-                <option ${button.dataset.status === '已受理待跟进' ? 'selected' : ''}>已受理待跟进</option>
-                <option ${button.dataset.status === '处理中' ? 'selected' : ''}>处理中</option>
-                <option ${button.dataset.status === '已结案' ? 'selected' : ''}>已结案</option>
-                <option ${['待处理', '已完成'].includes(button.dataset.status) ? 'selected' : ''}>已完成</option>
+            <div class="form-group full"><label>推进到状态</label><select name="status">
+                ${COMPLAINT_STAGES.map(stage => `<option ${button.dataset.status === stage.status ? 'selected' : ''}>${stage.status}</option>`).join('')}
             </select></div>
             <div class="form-group full"><label>物业回复</label><textarea name="reply" required>${escapeHtml(button.dataset.reply)}</textarea></div>
             <input type="hidden" name="complaintId" value="${escapeHtml(button.dataset.id)}">
@@ -1365,6 +1402,7 @@ pageContainer.addEventListener('click', async event => {
     }
     if (action === 'assign-parking') return openParkingModal(button.dataset.id, button.dataset.resident);
     if (action === 'view-repair') return openRepairDetail(Number(button.dataset.id));
+    if (action === 'view-complaint') return openComplaintDetail(Number(button.dataset.id));
     if (action === 'create-repair') return openRepairModal();
     if (action === 'process-repair') return openProcessRepair(button);
     if (action === 'create-complaint') return openComplaintModal();

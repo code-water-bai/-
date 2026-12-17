@@ -173,7 +173,6 @@ void DataStore::seedSampleData() {
         "阳台窗户关不严", "电梯按键失灵", "墙面渗水", "空调插座无电",
         "楼道声控灯损坏", "洗衣机排水管漏水", "卧室门铰链松动", "燃气灶打不着火"
     }; // 报修内容数组
-    const string statuses[] = {"待处理", "处理中", "已完成"}; // 投诉状态数组
     const string repairStatuses[] = {
         "已受理待派单", "已派单师傅上门中", "现场维修处理中", "维修完成待确认", "已结案"
     }; // 报修状态数组（5 级流程）
@@ -203,14 +202,25 @@ void DataStore::seedSampleData() {
         "绿化带缺少维护", "垃圾清运不及时", "门禁系统故障", "宠物未栓绳",
         "公共区域照明不足", "电动车违规充电", "电梯运行有异响", "快递柜位置不合理"
     }; // 投诉内容数组
+    const string complaintStatuses[] = {
+        "已受理待跟进", "已分派专人核实", "核实中待反馈", "处理完成待确认", "已结案"
+    }; // 投诉状态数组（5 级流程）
     for (int index = 0; index < 12; ++index) {
         ComplaintRecord record; // 当前投诉记录
+        const string day = "2026-12-0" + to_string(index % 7 + 1);
+        const int stage = (index + 2) % 5; // 当前流程节点：0 受理 → 4 结案
         record.complaintId = index + 1;
         record.residentId = makeId("R", index + 6, 3);
-        record.submitDate = "2026-12-0" + to_string(index % 7 + 1);
+        record.submitDate = day;
         record.description = complaintDescriptions[index];
-        record.status = statuses[(index + 1) % 3];
-        record.reply = record.status == "已完成" ? "物业已协调处理。" : "物业正在跟进。";
+        record.status = complaintStatuses[stage];
+        // 按当前节点补齐已走过的时间戳，使投诉时间线展示完整。
+        record.acceptTime = day + " 09:30:00";
+        if (stage >= 1) record.assignTime = day + " 10:30:00";
+        if (stage >= 2) record.verifyTime = day + " 13:00:00";
+        if (stage >= 3) record.resolveTime = day + " 15:00:00";
+        if (stage >= 4) record.closeTime = day + " 17:00:00";
+        record.reply = record.status == "已结案" ? "物业已协调处理完毕。" : "物业正在跟进。";
         complaints.push_back(record);
     }
 
@@ -375,8 +385,8 @@ void DataStore::loadComplaints() {
     string line; // 文件中的一行
     while (getline(input, line)) {
         const vector<string> fields = splitLine(line); // 拆分后的字段
-        // 兼容旧格式（6 字段）与含受理时间的新格式（7 字段）。
-        if (fields.size() != 6 && fields.size() != 7) {
+        // 兼容旧格式（6/7 字段）与含完整流程时间的新格式（11 字段）。
+        if (fields.size() != 6 && fields.size() != 7 && fields.size() != 11) {
             continue;
         }
         try {
@@ -387,8 +397,14 @@ void DataStore::loadComplaints() {
             record.description = trim(fields[3]);
             record.status = trim(fields[4]);
             record.reply = trim(fields[5]);
-            if (fields.size() == 7) {
+            if (fields.size() >= 7) {
                 record.acceptTime = trim(fields[6]);
+            }
+            if (fields.size() == 11) {
+                record.assignTime = trim(fields[7]);
+                record.verifyTime = trim(fields[8]);
+                record.resolveTime = trim(fields[9]);
+                record.closeTime = trim(fields[10]);
             }
             complaints.push_back(record);
         } catch (const exception&) {
@@ -540,7 +556,9 @@ void DataStore::saveComplaints() const {
         output << record.complaintId << '|' << cleanField(record.residentId) << '|'
                << cleanField(record.submitDate) << '|' << cleanField(record.description) << '|'
                << cleanField(record.status) << '|' << cleanField(record.reply) << '|'
-               << cleanField(record.acceptTime) << '\n';
+               << cleanField(record.acceptTime) << '|' << cleanField(record.assignTime) << '|'
+               << cleanField(record.verifyTime) << '|' << cleanField(record.resolveTime) << '|'
+               << cleanField(record.closeTime) << '\n';
     }
 }
 

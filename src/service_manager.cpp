@@ -111,18 +111,40 @@ void ServiceManager::listComplaintsForResident(const string& residentId) const {
     printSeparator();
     cout << "我的投诉记录\n";
     printSeparator();
-    cout << padCell("单号", 9) << padCell("日期", 14) << padCell("状态", 12)
-         << padCell("投诉内容", 28) << "物业回复\n";
-    printSeparator();
 
     int count = 0; // 找到的记录数
     for (const ComplaintRecord& record : store_.complaints) {
-        if (record.residentId == residentId) {
-            cout << padCell(to_string(record.complaintId), 9) << padCell(record.submitDate, 14)
-                 << padCell(record.status, 12) << padCell(record.description, 28)
-                 << record.reply << '\n';
-            ++count;
+        if (record.residentId != residentId) {
+            continue;
         }
+        ++count;
+        cout << "【投诉单号】" << record.complaintId << "  提交日期：" << record.submitDate << '\n';
+        cout << "【投诉内容】" << record.description << '\n';
+        cout << "【当前状态】" << record.status << '\n';
+        cout << "──────────────────────────────────────\n";
+
+        // 倒序输出流程节点（最新的在最上面）。
+        if (!record.closeTime.empty()) {
+            cout << "✓ " << record.closeTime << "  已结案\n";
+        }
+        if (!record.resolveTime.empty()) {
+            cout << (record.status == "处理完成待确认" ? "● " : "✓ ")
+                 << record.resolveTime << "  处理完成待确认\n";
+        }
+        if (!record.verifyTime.empty()) {
+            cout << (record.status == "核实中待反馈" ? "● " : "✓ ")
+                 << record.verifyTime << "  核实中待反馈\n";
+        }
+        if (!record.assignTime.empty()) {
+            cout << (record.status == "已分派专人核实" ? "● " : "✓ ")
+                 << record.assignTime << "  已分派专人核实\n";
+        }
+        if (!record.acceptTime.empty()) {
+            cout << (record.status == "已受理待跟进" ? "● " : "✓ ")
+                 << record.acceptTime << "  已受理待跟进\n";
+        }
+        cout << "【物业回复】" << record.reply << '\n';
+        printSeparator();
     }
     if (count == 0) {
         cout << "暂无投诉记录。\n";
@@ -196,32 +218,63 @@ void ServiceManager::listAllRepairs() const {
 
 void ServiceManager::listAllComplaints() const {
     printSeparator();
-    cout << "住户投诉报表\n";
+    cout << "住户投诉报表（全量）\n";
     printSeparator();
-    cout << padCell("单号", 9) << padCell("住户编号", 12) << padCell("姓名", 12)
-         << padCell("日期", 14) << padCell("状态", 12) << "投诉内容\n";
-    printSeparator();
-    for (const ComplaintRecord& record : store_.complaints) {
-        cout << padCell(to_string(record.complaintId), 9) << padCell(record.residentId, 12)
-             << padCell(residentName(record.residentId), 12) << padCell(record.submitDate, 14)
-             << padCell(record.status, 12) << record.description << '\n';
+
+    if (store_.complaints.empty()) {
+        cout << "暂无投诉记录。\n";
+        printSeparator();
+        return;
     }
+
+    // 逐单展示：基础信息 + 时间线流程。
+    for (const ComplaintRecord& record : store_.complaints) {
+        cout << "【投诉单号】" << record.complaintId
+             << "  【住户】" << residentName(record.residentId) << "（" << record.residentId << "）\n";
+        cout << "【提交日期】" << record.submitDate
+             << "  【当前状态】" << record.status << "\n";
+        cout << "【投诉内容】" << record.description << '\n';
+        cout << "──────────────────────────────────────\n";
+
+        if (!record.closeTime.empty()) {
+            cout << "✓ " << record.closeTime << "  已结案\n";
+        }
+        if (!record.resolveTime.empty()) {
+            cout << (record.status == "处理完成待确认" ? "● " : "✓ ")
+                 << record.resolveTime << "  处理完成待确认\n";
+        }
+        if (!record.verifyTime.empty()) {
+            cout << (record.status == "核实中待反馈" ? "● " : "✓ ")
+                 << record.verifyTime << "  核实中待反馈\n";
+        }
+        if (!record.assignTime.empty()) {
+            cout << (record.status == "已分派专人核实" ? "● " : "✓ ")
+                 << record.assignTime << "  已分派专人核实\n";
+        }
+        if (!record.acceptTime.empty()) {
+            cout << (record.status == "已受理待跟进" ? "● " : "✓ ")
+                 << record.acceptTime << "  已受理待跟进\n";
+        }
+        cout << "【物业回复】" << record.reply << '\n';
+        printSeparator();
+    }
+
     cout << "共计 " << store_.complaints.size() << " 条投诉记录。\n";
 
-    int pending = 0;   // 待处理数量
-    int processing = 0; // 处理中数量
-    int finished = 0; // 已完成数量
+    // 状态统计：同步更新为 5 个节点维度，兼容历史三级状态。
+    int s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0;
     for (const ComplaintRecord& record : store_.complaints) {
-        if (record.status == "待处理") {
-            ++pending;
-        } else if (record.status == "处理中") {
-            ++processing;
-        } else if (record.status == "已完成") {
-            ++finished;
-        }
+        if (record.status == "已受理待跟进" || record.status == "待处理") s1++;
+        else if (record.status == "已分派专人核实" || record.status == "处理中") s2++;
+        else if (record.status == "核实中待反馈") s3++;
+        else if (record.status == "处理完成待确认") s4++;
+        else if (record.status == "已结案" || record.status == "已完成") s5++;
     }
-    cout << "状态统计：待处理 " << pending << "，处理中 " << processing
-         << "，已完成 " << finished << "。\n";
+    cout << "状态统计：已受理待跟进 " << s1
+         << "，已分派专人核实 " << s2
+         << "，核实中待反馈 " << s3
+         << "，处理完成待确认 " << s4
+         << "，已结案 " << s5 << "。\n";
 }
 
 void ServiceManager::processRepair() {
@@ -276,8 +329,24 @@ void ServiceManager::processComplaint() {
     }
 
     cout << "当前状态：" << target->status << "，当前回复：" << target->reply << '\n';
-    target->status = chooseStatus();
+    const string newStatus = chooseComplaintStatus();
+    target->status = newStatus;
     target->reply = readLine("物业回复：");
+
+    // 按推进到的状态写入对应节点时间，兼容历史三级状态。
+    const string stamp = getCurrentDateTime();
+    if (newStatus == "已受理待跟进" || newStatus == "待处理") {
+        if (target->acceptTime.empty()) target->acceptTime = stamp;
+    } else if (newStatus == "已分派专人核实" || newStatus == "处理中") {
+        target->assignTime = stamp;
+    } else if (newStatus == "核实中待反馈") {
+        target->verifyTime = stamp;
+    } else if (newStatus == "处理完成待确认") {
+        target->resolveTime = stamp;
+    } else if (newStatus == "已结案" || newStatus == "已完成") {
+        target->closeTime = stamp;
+    }
+
     store_.saveAllData();
     cout << "投诉单处理结果已保存。\n";
 }
@@ -320,6 +389,23 @@ string ServiceManager::chooseStatus() const {
         case 2: return "已派单师傅上门中";
         case 3: return "现场维修处理中";
         case 4: return "维修完成待确认";
+        default: return "已结案";
+    }
+}
+
+string ServiceManager::chooseComplaintStatus() const {
+    cout << "\n请选择要推进到的状态：\n";
+    cout << "1. 已受理待跟进\n";
+    cout << "2. 已分派专人核实\n";
+    cout << "3. 核实中待反馈\n";
+    cout << "4. 处理完成待确认\n";
+    cout << "5. 已结案\n";
+    const int choice = readInt("选择：", 1, 5);
+    switch (choice) {
+        case 1: return "已受理待跟进";
+        case 2: return "已分派专人核实";
+        case 3: return "核实中待反馈";
+        case 4: return "处理完成待确认";
         default: return "已结案";
     }
 }

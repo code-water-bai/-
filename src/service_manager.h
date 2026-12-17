@@ -56,6 +56,9 @@ private:
     // 生成下一个投诉编号。
     int nextComplaintId() const;
 
-    // 让管理员选择新的处理状态。
+    // 让管理员选择新的报修处理状态。
     std::string chooseStatus() const;
+
+    // 让管理员选择新的投诉处理状态（与报修流程相互独立）。
+    std::string chooseComplaintStatus() const;
 };

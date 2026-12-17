@@ -84,9 +84,14 @@ struct ComplaintRecord {
     std::string residentId;        // 提交投诉的住户编号
     std::string submitDate;        // 投诉日期
     std::string description;       // 投诉内容
-    std::string status;            // 处理状态
+    std::string status;            // 处理状态：已受理待跟进/已分派专人核实/核实中待反馈/处理完成待确认/已结案
     std::string reply;             // 管理员回复
-    std::string acceptTime;        // 受理时间，精确到秒；未受理时为空
+    // 投诉流程各节点时间，精确到秒（YYYY-MM-DD HH:MM:SS）；未到达该节点时为空。
+    std::string acceptTime;        // 受理时间
+    std::string assignTime;        // 分派专人时间
+    std::string verifyTime;        // 核实中时间
+    std::string resolveTime;       // 处理完成时间
+    std::string closeTime;         // 结案时间
 };
 
 // 停车位资料。
