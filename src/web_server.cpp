@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -61,6 +63,22 @@ string jsonNumber(double value) {
     ostringstream output; // JSON 数字文本
     output << fixed << setprecision(2) << value;
     return output.str();
+}
+
+// 获取当前时间，格式 YYYY-MM-DD HH:MM:SS，用于工单流程时间线。
+string currentDateTimeText() {
+    const time_t now = time(nullptr);
+    struct tm timeInfo {};
+#ifdef _WIN32
+    localtime_s(&timeInfo, &now);
+#else
+    localtime_r(&now, &timeInfo);
+#endif
+    char buffer[24] = {};
+    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d %02d:%02d:%02d",
+             timeInfo.tm_year + 1900, timeInfo.tm_mon + 1, timeInfo.tm_mday,
+             timeInfo.tm_hour, timeInfo.tm_min, timeInfo.tm_sec);
+    return string(buffer);
 }
 
 // 设置统一的 JSON 响应格式。
@@ -185,20 +203,24 @@ bool containsKeyword(const string& text, const string& keyword) {
     return lowerAscii(text).find(lowerAscii(keyword)) != string::npos;
 }
 
-// 返回报修/投诉状态排序优先级：待处理 > 处理中 > 已完成。
+// 返回报修/投诉状态排序优先级：未完成靠前，已完成靠后。
+// 同时兼容旧三级状态与新五级报修状态。
 // 参数 status：工单当前状态。
 // 返回值：数值越小，越靠前显示。
 int workOrderStatusPriority(const string& status) {
-    if (status == "待处理") {
+    if (status == "待处理" || status == "已受理待派单" || status == "已受理待跟进") {
         return 0;
     }
-    if (status == "处理中") {
+    if (status == "处理中" || status == "已派单师傅上门中" || status == "现场维修处理中") {
         return 1;
     }
-    if (status == "已完成") {
+    if (status == "维修完成待确认") {
         return 2;
     }
-    return 3;
+    if (status == "已完成" || status == "已结案") {
+        return 3;
+    }
+    return 4;
 }
 
 // 把 URL 参数转换为整数；失败时返回默认值。
@@ -405,7 +427,12 @@ private:
                ",\"submitDate\":" + jsonText(record.submitDate) +
                ",\"description\":" + jsonText(record.description) +
                ",\"status\":" + jsonText(record.status) +
-               ",\"reply\":" + jsonText(record.reply) + "}";
+               ",\"reply\":" + jsonText(record.reply) +
+               ",\"acceptTime\":" + jsonText(record.acceptTime) +
+               ",\"assignTime\":" + jsonText(record.assignTime) +
+               ",\"onSiteTime\":" + jsonText(record.onSiteTime) +
+               ",\"finishTime\":" + jsonText(record.finishTime) +
+               ",\"closeTime\":" + jsonText(record.closeTime) + "}";
     }
 
     string complaintJson(const ComplaintRecord& record) const {
@@ -416,7 +443,8 @@ private:
                ",\"submitDate\":" + jsonText(record.submitDate) +
                ",\"description\":" + jsonText(record.description) +
                ",\"status\":" + jsonText(record.status) +
-               ",\"reply\":" + jsonText(record.reply) + "}";
+               ",\"reply\":" + jsonText(record.reply) +
+               ",\"acceptTime\":" + jsonText(record.acceptTime) + "}";
     }
 
     void registerRoutes() {        server_.Get("/api/health", [](const httplib::Request&, httplib::Response& response) {
@@ -1000,8 +1028,9 @@ private:
                 record.submitDate = currentDate();
             }
             record.description = textParam(request, "description");
-            record.status = "待处理";
-            record.reply = "已受理，等待物业处理。";
+            record.status = "已受理待派单";
+            record.reply = "物业已受理，正在安排维修人员。";
+            record.acceptTime = currentDateTimeText();
             if (record.description.empty()) {
                 sendError(response, "报修内容不能为空");
                 return;
@@ -1023,6 +1052,19 @@ private:
                     if (record.status.empty() || record.reply.empty()) {
                         sendError(response, "处理状态和说明不能为空");
                         return;
+                    }
+                    // 按推进到的状态记录对应节点时间，兼容旧三级状态。
+                    const string stamp = currentDateTimeText();
+                    if (record.status == "已受理待派单" || record.status == "待处理") {
+                        if (record.acceptTime.empty()) record.acceptTime = stamp;
+                    } else if (record.status == "已派单师傅上门中" || record.status == "处理中") {
+                        record.assignTime = stamp;
+                    } else if (record.status == "现场维修处理中") {
+                        record.onSiteTime = stamp;
+                    } else if (record.status == "维修完成待确认") {
+                        record.finishTime = stamp;
+                    } else if (record.status == "已结案" || record.status == "已完成") {
+                        record.closeTime = stamp;
                     }
                     store_.saveAllData();
                     sendJson(response, "{\"ok\":true,\"item\":" + repairJson(record) + "}");
@@ -1094,8 +1136,9 @@ private:
                 record.submitDate = currentDate();
             }
             record.description = textParam(request, "description");
-            record.status = "待处理";
-            record.reply = "物业已收到投诉，正在跟进。";
+            record.status = "已受理待跟进";
+            record.reply = "物业已受理投诉，正在安排专人核实跟进。";
+            record.acceptTime = currentDateTimeText();
             if (record.description.empty()) {
                 sendError(response, "投诉内容不能为空");
                 return;
@@ -1117,6 +1160,9 @@ private:
                     if (record.status.empty() || record.reply.empty()) {
                         sendError(response, "处理状态和回复不能为空");
                         return;
+                    }
+                    if (record.acceptTime.empty()) {
+                        record.acceptTime = currentDateTimeText();
                     }
                     store_.saveAllData();
                     sendJson(response, "{\"ok\":true,\"item\":" + complaintJson(record) + "}");

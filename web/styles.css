@@ -706,6 +706,26 @@ button { cursor: pointer; }
 .detail-section { margin-top: 18px; }
 .detail-section h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
 .detail-section p { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.7; }
+
+/* 工单五级状态与时间线。 */
+.stats-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.badge-review { color: #956918; background: #fff2d8; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 4px; }
+.timeline-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px dashed #eef4f1;
+    color: var(--muted);
+    font-size: 12px;
+}
+.timeline-item:last-child { border-bottom: 0; }
+.timeline-item.done { color: var(--ink-soft); }
+.timeline-item.current { color: var(--teal); font-weight: 700; }
+.timeline-mark { width: 18px; text-align: center; flex: none; }
+.timeline-label { flex: 1; }
+.timeline-time { font-size: 11px; white-space: nowrap; }
 .data-table { width: 100%; border-collapse: collapse; min-width: 680px; }
 .data-table th {
     padding: 11px 13px;
@@ -922,7 +942,7 @@ button { cursor: pointer; }
 
 /* ==================== 响应式布局 ==================== */
 @media (max-width: 1180px) {
-    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-grid, .stats-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .content-grid { grid-template-columns: 1fr; }
     .room-card-grid, .fee-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -960,7 +980,7 @@ button { cursor: pointer; }
     .nav-icon { width: 34px; height: 34px; }
     .workspace { padding-bottom: 82px; }
     .topbar { min-height: auto; padding-top: 22px; }
-    .stats-grid, .room-card-grid, .fee-grid, .info-grid { grid-template-columns: 1fr; }
+    .stats-grid, .stats-grid-5, .room-card-grid, .fee-grid, .info-grid { grid-template-columns: 1fr; }
     .form-grid { grid-template-columns: 1fr; }
     .finance-banner { grid-template-columns: 1fr; }
     .finance-numbers { gap: 22px; }
