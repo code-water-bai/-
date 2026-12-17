@@ -173,15 +173,26 @@ void DataStore::seedSampleData() {
         "阳台窗户关不严", "电梯按键失灵", "墙面渗水", "空调插座无电",
         "楼道声控灯损坏", "洗衣机排水管漏水", "卧室门铰链松动", "燃气灶打不着火"
     }; // 报修内容数组
-    const string statuses[] = {"待处理", "处理中", "已完成"}; // 报修状态数组
+    const string statuses[] = {"待处理", "处理中", "已完成"}; // 投诉状态数组
+    const string repairStatuses[] = {
+        "已受理待派单", "已派单师傅上门中", "现场维修处理中", "维修完成待确认", "已结案"
+    }; // 报修状态数组（5 级流程）
     for (int index = 0; index < 12; ++index) {
         RepairRecord record; // 当前报修记录
+        const string day = "2026-12-0" + to_string(index % 7 + 1);
+        const int stage = index % 5; // 当前流程节点：0 受理 → 4 结案
         record.repairId = index + 1;
         record.residentId = makeId("R", index + 1, 3);
-        record.submitDate = "2026-12-0" + to_string(index % 7 + 1);
+        record.submitDate = day;
         record.description = repairDescriptions[index];
-        record.status = statuses[index % 3];
-        record.reply = record.status == "已完成" ? "维修人员已处理完成。" : "已受理，请等待处理。";
+        record.status = repairStatuses[stage];
+        // 按当前节点补齐已走过的时间戳，使详情时间线展示完整。
+        record.acceptTime = day + " 09:00:00";
+        if (stage >= 1) record.assignTime = day + " 10:00:00";
+        if (stage >= 2) record.onSiteTime = day + " 11:00:00";
+        if (stage >= 3) record.finishTime = day + " 14:00:00";
+        if (stage >= 4) record.closeTime = day + " 16:00:00";
+        record.reply = record.status == "已结案" ? "维修人员已处理完成。" : "已受理，请等待处理。";
         repairs.push_back(record);
     }
 
@@ -328,7 +339,8 @@ void DataStore::loadRepairs() {
     string line; // 文件中的一行
     while (getline(input, line)) {
         const vector<string> fields = splitLine(line); // 拆分后的字段
-        if (fields.size() != 6) {
+        // 兼容旧格式（6 字段）与含流程时间的新格式（11 字段）。
+        if (fields.size() != 6 && fields.size() != 11) {
             continue;
         }
         try {
@@ -339,6 +351,13 @@ void DataStore::loadRepairs() {
             record.description = trim(fields[3]);
             record.status = trim(fields[4]);
             record.reply = trim(fields[5]);
+            if (fields.size() == 11) {
+                record.acceptTime = trim(fields[6]);
+                record.assignTime = trim(fields[7]);
+                record.onSiteTime = trim(fields[8]);
+                record.finishTime = trim(fields[9]);
+                record.closeTime = trim(fields[10]);
+            }
             repairs.push_back(record);
         } catch (const exception&) {
             cout << "跳过一条格式错误的报修记录。\n";
@@ -356,7 +375,8 @@ void DataStore::loadComplaints() {
     string line; // 文件中的一行
     while (getline(input, line)) {
         const vector<string> fields = splitLine(line); // 拆分后的字段
-        if (fields.size() != 6) {
+        // 兼容旧格式（6 字段）与含受理时间的新格式（7 字段）。
+        if (fields.size() != 6 && fields.size() != 7) {
             continue;
         }
         try {
@@ -367,6 +387,9 @@ void DataStore::loadComplaints() {
             record.description = trim(fields[3]);
             record.status = trim(fields[4]);
             record.reply = trim(fields[5]);
+            if (fields.size() == 7) {
+                record.acceptTime = trim(fields[6]);
+            }
             complaints.push_back(record);
         } catch (const exception&) {
             cout << "跳过一条格式错误的投诉记录。\n";
@@ -500,7 +523,10 @@ void DataStore::saveRepairs() const {
     for (const RepairRecord& record : repairs) {
         output << record.repairId << '|' << cleanField(record.residentId) << '|'
                << cleanField(record.submitDate) << '|' << cleanField(record.description) << '|'
-               << cleanField(record.status) << '|' << cleanField(record.reply) << '\n';
+               << cleanField(record.status) << '|' << cleanField(record.reply) << '|'
+               << cleanField(record.acceptTime) << '|' << cleanField(record.assignTime) << '|'
+               << cleanField(record.onSiteTime) << '|' << cleanField(record.finishTime) << '|'
+               << cleanField(record.closeTime) << '\n';
     }
 }
 
@@ -513,7 +539,8 @@ void DataStore::saveComplaints() const {
     for (const ComplaintRecord& record : complaints) {
         output << record.complaintId << '|' << cleanField(record.residentId) << '|'
                << cleanField(record.submitDate) << '|' << cleanField(record.description) << '|'
-               << cleanField(record.status) << '|' << cleanField(record.reply) << '\n';
+               << cleanField(record.status) << '|' << cleanField(record.reply) << '|'
+               << cleanField(record.acceptTime) << '\n';
     }
 }
 

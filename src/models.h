@@ -68,8 +68,14 @@ struct RepairRecord {
     std::string residentId;        // 提交报修的住户编号
     std::string submitDate;        // 报修日期，例如 2026-12-07
     std::string description;       // 报修内容
-    std::string status;            // 处理状态：待处理/处理中/已完成
+    std::string status;            // 处理状态：已受理待派单/已派单师傅上门中/现场维修处理中/维修完成待确认/已结案
     std::string reply;             // 管理员处理说明
+    // 报修流程各节点时间，精确到秒（YYYY-MM-DD HH:MM:SS）；未到达该节点时为空。
+    std::string acceptTime;        // 受理时间
+    std::string assignTime;        // 派单时间
+    std::string onSiteTime;        // 上门时间
+    std::string finishTime;        // 维修完成时间
+    std::string closeTime;         // 结案时间
 };
 
 // 住户投诉记录。
@@ -78,8 +84,9 @@ struct ComplaintRecord {
     std::string residentId;        // 提交投诉的住户编号
     std::string submitDate;        // 投诉日期
     std::string description;       // 投诉内容
-    std::string status;            // 处理状态：待处理/处理中/已完成
+    std::string status;            // 处理状态
     std::string reply;             // 管理员回复
+    std::string acceptTime;        // 受理时间，精确到秒；未受理时为空
 };
 
 // 停车位资料。
