@@ -2,6 +2,7 @@
 
 #include "auth_manager.h"
 #include "input_utils.h"
+#include "resident_manager.h"
 
 #include "../third_party/httplib.h"
 
@@ -346,6 +347,7 @@ private:
 
     string residentJson(const Resident& resident) const {
         const RoomType* roomType = findRoomType(store_, resident.roomTypeId); // 对应房型
+        const ResidentOverview overview = buildResidentOverview(store_, resident.residentId); // 关联概况
         return "{\"residentId\":" + jsonText(resident.residentId) +
                ",\"name\":" + jsonText(resident.name) +
                ",\"phone\":" + jsonText(resident.phone) +
@@ -353,7 +355,16 @@ private:
                ",\"roomTypeId\":" + jsonText(resident.roomTypeId) +
                ",\"roomTypeName\":" + jsonText(roomType == nullptr ? "" : roomType->typeName) +
                ",\"prepaidAmount\":" + jsonNumber(resident.prepaidAmount) +
-               ",\"arrearsAmount\":" + jsonNumber(resident.arrearsAmount) + "}";
+               ",\"arrearsAmount\":" + jsonNumber(resident.arrearsAmount) +
+               ",\"parkingId\":" + jsonText(overview.parkingId) +
+               ",\"parkingLocation\":" + jsonText(overview.parkingLocation) +
+               ",\"parkingMonthlyFee\":" + jsonNumber(overview.parkingMonthlyFee) +
+               ",\"pendingBills\":" + to_string(overview.pendingBills) +
+               ",\"pendingBillAmount\":" + jsonNumber(overview.pendingBillAmount) +
+               ",\"repairCount\":" + to_string(overview.repairs) +
+               ",\"openRepairs\":" + to_string(overview.openRepairs) +
+               ",\"complaintCount\":" + to_string(overview.complaints) +
+               ",\"openComplaints\":" + to_string(overview.openComplaints) + "}";
     }
 
     string parkingJson(const ParkingSpace& space) const {

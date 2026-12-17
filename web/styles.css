@@ -637,6 +637,75 @@ button { cursor: pointer; }
 
 .table-panel { margin-top: 18px; }
 .table-wrap { width: 100%; overflow: auto; }
+
+/* 住户档案页：筛选下拉、表头排序、分页。 */
+.filter-select {
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+.filter-select:focus { outline: 2px solid #b7cec5; border-color: var(--teal); }
+.sort-btn, .link-btn {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+.sort-btn { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .06em; }
+.sort-btn:hover { color: var(--teal); }
+.link-btn { color: var(--teal); font-weight: 750; }
+.link-btn:hover { text-decoration: underline; }
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 4px 4px;
+    flex-wrap: wrap;
+}
+.pagination-info { color: var(--muted); font-size: 11px; }
+.pagination-buttons { display: flex; gap: 5px; flex-wrap: wrap; }
+.page-btn {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink-soft);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.page-btn:hover { border-color: var(--teal); color: var(--teal); }
+.page-btn.active { background: var(--teal); border-color: var(--teal); color: #fff; }
+
+/* 住户详情弹窗。 */
+.detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.detail-item {
+    padding: 11px 13px;
+    border: 1px solid #eef4f1;
+    border-radius: 10px;
+    background: #fbfdfc;
+}
+.detail-item span { display: block; color: var(--muted); font-size: 10px; margin-bottom: 5px; }
+.detail-item strong { color: var(--ink); font-size: 13px; }
+.detail-item strong.text-danger { color: var(--red); }
+.detail-section { margin-top: 18px; }
+.detail-section h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+.detail-section p { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.7; }
 .data-table { width: 100%; border-collapse: collapse; min-width: 680px; }
 .data-table th {
     padding: 11px 13px;

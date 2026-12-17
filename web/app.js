@@ -46,6 +46,16 @@ const globalSearchWrap = document.getElementById('globalSearchWrap');
 let searchTimer = null; // 搜索输入防抖计时器
 let registerOptionsLoaded = false; // 注册房型是否已经加载
 
+// 住户档案页的筛选、排序与分页状态。
+const residentView = {
+    roomType: '',       // 房型编号筛选，空串表示全部
+    arrears: 'all',     // all / owing / clear
+    sortKey: 'residentId', // residentId / name / arrearsAmount
+    sortDir: 'asc',     // asc / desc
+    page: 1,            // 当前页码
+    pageSize: 20        // 每页条数
+};
+
 // 调用后端 API。
 // path 为接口路径，data 存在时使用 POST 表单提交。
 async function api(path, data = null) {
@@ -580,39 +590,165 @@ async function loadResidentsPage() {
 
 function renderResidents() {
     const isAdmin = state.session.role === 'ADMIN';
-    const rows = state.residents.length ? state.residents.map(item => `
+    const all = state.residents;
+
+    // 统计卡：基于当前列表计算，搜索或筛选后随之更新。
+    const owingCount = all.filter(item => Number(item.arrearsAmount) > 0).length;
+    const totalPrepaid = all.reduce((sum, item) => sum + Number(item.prepaidAmount || 0), 0);
+    const totalArrears = all.reduce((sum, item) => sum + Number(item.arrearsAmount || 0), 0);
+
+    // 筛选：房型 + 欠费状态。
+    let filtered = all.filter(item => {
+        if (residentView.roomType && item.roomTypeId !== residentView.roomType) return false;
+        if (residentView.arrears === 'owing' && Number(item.arrearsAmount) <= 0) return false;
+        if (residentView.arrears === 'clear' && Number(item.arrearsAmount) > 0) return false;
+        return true;
+    });
+
+    // 排序：编号 / 姓名 / 欠费，升序或降序。
+    const key = residentView.sortKey;
+    const dir = residentView.sortDir === 'asc' ? 1 : -1;
+    filtered = [...filtered].sort((a, b) => {
+        const left = key === 'arrearsAmount' ? Number(a[key] || 0) : String(a[key] || '');
+        const right = key === 'arrearsAmount' ? Number(b[key] || 0) : String(b[key] || '');
+        if (left < right) return -1 * dir;
+        if (left > right) return 1 * dir;
+        return 0;
+    });
+
+    // 分页：每页固定条数，页码越界时回退到最后一页。
+    const totalPages = Math.max(1, Math.ceil(filtered.length / residentView.pageSize));
+    if (residentView.page > totalPages) residentView.page = totalPages;
+    const start = (residentView.page - 1) * residentView.pageSize;
+    const pageItems = filtered.slice(start, start + residentView.pageSize);
+
+    // 表头排序标记：当前排序列显示箭头。
+    const sortMark = column => residentView.sortKey === column
+        ? (residentView.sortDir === 'asc' ? ' ↑' : ' ↓') : '';
+
+    const rows = pageItems.length ? pageItems.map(item => {
+        const owing = Number(item.arrearsAmount) > 0;
+        return `
         <tr>
-            <td class="strong">${escapeHtml(item.residentId)}</td>
+            <td class="strong"><button class="link-btn" data-action="view-resident" data-id="${escapeHtml(item.residentId)}">${escapeHtml(item.residentId)}</button></td>
             <td>${escapeHtml(item.name)}</td>
             <td>${escapeHtml(item.phone)}</td>
             <td>${escapeHtml(item.address)}</td>
             <td>${escapeHtml(item.roomTypeName || item.roomTypeId)}</td>
             <td class="money">¥ ${money(item.prepaidAmount)}</td>
-            <td class="money ${Number(item.arrearsAmount) > 0 ? 'danger' : ''}">¥ ${money(item.arrearsAmount)}</td>
+            <td class="money ${owing ? 'danger' : ''}">¥ ${money(item.arrearsAmount)}</td>
+            <td>${item.parkingId ? `<span class="badge badge-neutral" title="${escapeHtml(item.parkingLocation || '')}">${escapeHtml(item.parkingId)}</span>` : '<span class="badge">无</span>'}</td>
             <td>
                 <div class="actions">
+                    <button class="ghost-btn" data-action="view-resident" data-id="${escapeHtml(item.residentId)}">详情</button>
                     <button class="ghost-btn" data-action="edit-resident" data-id="${escapeHtml(item.residentId)}">编辑</button>
                     ${isAdmin ? `<button class="danger-btn" data-action="delete-resident" data-id="${escapeHtml(item.residentId)}">删除</button>` : ''}
                 </div>
             </td>
-        </tr>`).join('') : `<tr><td colspan="8">${emptyTable(state.search ? '没有找到匹配住户' : '暂无住户')}</td></tr>`;
+        </tr>`;
+    }).join('') : `<tr><td colspan="9">${emptyTable(state.search ? '没有找到匹配住户' : '没有符合筛选条件的住户')}</td></tr>`;
+
+    // 房型下拉选项。
+    const roomOptions = ['<option value="">全部房型</option>']
+        .concat(state.roomTypes.map(room => `<option value="${escapeHtml(room.roomTypeId)}" ${residentView.roomType === room.roomTypeId ? 'selected' : ''}>${escapeHtml(room.typeName)}</option>`))
+        .join('');
+
+    // 分页按钮。
+    const pageButtons = Array.from({ length: totalPages }, (_, index) => index + 1)
+        .map(number => `<button class="page-btn ${number === residentView.page ? 'active' : ''}" data-action="resident-page" data-page-num="${number}">${number}</button>`)
+        .join('');
 
     pageContainer.innerHTML = `
         <div class="page-enter">
-            <p class="page-intro">${isAdmin ? '管理员可查询、增加、修改和删除住户资料。点击表格中的“编辑”可更新联系方式与费用余额。' : '这里只显示当前登录住户的个人资料。你可以修改姓名、电话和联系地址。'}</p>
+            <p class="page-intro">${isAdmin ? '管理员可查询、增加、修改和删除住户资料。点击编号或“详情”查看完整住户档案与关联业务。' : '这里只显示当前登录住户的个人资料。你可以修改姓名、电话和联系地址。'}</p>
+
+            <div class="stats-grid" style="margin-top:0">
+                <div class="stat-card"><div class="stat-icon teal-bg">住</div><div class="label">当前住户</div><div class="value">${all.length}<small> 人</small></div><div class="trend">筛选后 ${filtered.length} 人</div></div>
+                <div class="stat-card"><div class="stat-icon red-bg">¥</div><div class="label">欠费住户</div><div class="value">${owingCount}<small> 人</small></div><div class="trend">欠费合计 ¥ ${money(totalArrears)}</div></div>
+                <div class="stat-card"><div class="stat-icon blue-bg">储</div><div class="label">预付款合计</div><div class="value">${money(totalPrepaid)}<small> 元</small></div><div class="trend">当前列表累计</div></div>
+                <div class="stat-card"><div class="stat-icon amber-bg">P</div><div class="label">已配车位</div><div class="value">${all.filter(item => item.parkingId).length}<small> 个</small></div><div class="trend">当前列表统计</div></div>
+            </div>
+
             <div class="toolbar">
-                <div class="toolbar-left"><span class="badge badge-neutral">共 ${state.residents.length} 条记录</span></div>
+                <div class="toolbar-left">
+                    <span class="badge badge-neutral">共 ${filtered.length} 条记录</span>
+                    <label class="field-label" for="residentRoomFilter" style="margin:0">房型</label>
+                    <select id="residentRoomFilter" class="filter-select">${roomOptions}</select>
+                    <label class="field-label" for="residentArrearsFilter" style="margin:0">欠费</label>
+                    <select id="residentArrearsFilter" class="filter-select">
+                        <option value="all" ${residentView.arrears === 'all' ? 'selected' : ''}>全部</option>
+                        <option value="owing" ${residentView.arrears === 'owing' ? 'selected' : ''}>仅欠费</option>
+                        <option value="clear" ${residentView.arrears === 'clear' ? 'selected' : ''}>无欠费</option>
+                    </select>
+                </div>
                 <div class="toolbar-right">${isAdmin ? '<button class="primary-btn" data-action="add-resident">＋ 新增住户</button>' : ''}</div>
             </div>
+
             <section class="panel">
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>住户编号</th><th>姓名</th><th>联系电话</th><th>联系地址</th><th>房型</th><th>预付款</th><th>欠费</th><th>操作</th></tr></thead>
+                        <thead><tr>
+                            <th><button class="sort-btn" data-action="resident-sort" data-key="residentId">住户编号${sortMark('residentId')}</button></th>
+                            <th><button class="sort-btn" data-action="resident-sort" data-key="name">姓名${sortMark('name')}</button></th>
+                            <th>联系电话</th><th>联系地址</th><th>房型</th><th>预付款</th>
+                            <th><button class="sort-btn" data-action="resident-sort" data-key="arrearsAmount">欠费${sortMark('arrearsAmount')}</button></th>
+                            <th>车位</th><th>操作</th>
+                        </tr></thead>
                         <tbody>${rows}</tbody>
                     </table>
                 </div>
+                <div class="pagination">
+                    <span class="pagination-info">第 ${residentView.page} / ${totalPages} 页 · 每页 ${residentView.pageSize} 条</span>
+                    <div class="pagination-buttons">${pageButtons}</div>
+                </div>
             </section>
         </div>`;
+
+    // 筛选下拉变化后重新渲染（保留筛选状态）。
+    document.getElementById('residentRoomFilter').addEventListener('change', event => {
+        residentView.roomType = event.target.value;
+        residentView.page = 1;
+        renderResidents();
+    });
+    document.getElementById('residentArrearsFilter').addEventListener('change', event => {
+        residentView.arrears = event.target.value;
+        residentView.page = 1;
+        renderResidents();
+    });
+}
+
+// 打开住户详情弹窗，集中展示基本资料与关联业务概况。
+function openResidentDetail(resident) {
+    const owing = Number(resident.arrearsAmount) > 0;
+    const cards = `
+        <div class="detail-grid">
+            <div class="detail-item"><span>住户编号</span><strong>${escapeHtml(resident.residentId)}</strong></div>
+            <div class="detail-item"><span>姓名</span><strong>${escapeHtml(resident.name)}</strong></div>
+            <div class="detail-item"><span>联系电话</span><strong>${escapeHtml(resident.phone)}</strong></div>
+            <div class="detail-item"><span>联系地址</span><strong>${escapeHtml(resident.address)}</strong></div>
+            <div class="detail-item"><span>房型</span><strong>${escapeHtml(resident.roomTypeName || resident.roomTypeId || '-')}</strong></div>
+            <div class="detail-item"><span>预付款</span><strong>¥ ${money(resident.prepaidAmount)}</strong></div>
+            <div class="detail-item"><span>欠费金额</span><strong class="${owing ? 'text-danger' : ''}">¥ ${money(resident.arrearsAmount)}</strong></div>
+            <div class="detail-item"><span>待缴账单</span><strong>${resident.pendingBills || 0} 张 · ¥ ${money(resident.pendingBillAmount)}</strong></div>
+        </div>
+        <div class="detail-section">
+            <h4>车位信息</h4>
+            <p>${resident.parkingId
+                ? `已分配 <b>${escapeHtml(resident.parkingId)}</b>（${escapeHtml(resident.parkingLocation || '-')}），月费 ¥ ${money(resident.parkingMonthlyFee)}`
+                : '尚未分配车位'}</p>
+        </div>
+        <div class="detail-section">
+            <h4>服务与工单</h4>
+            <p>报修 ${resident.repairCount || 0} 单（未完成 ${resident.openRepairs || 0}） · 投诉 ${resident.complaintCount || 0} 单（未完成 ${resident.openComplaints || 0}）</p>
+        </div>`;
+
+    openModal({
+        title: `${resident.name} · 住户档案`,
+        subtitle: resident.residentId,
+        body: cards,
+        submitText: '关闭',
+        onSubmit: () => {}
+    });
 }// ==================== 停车车位 ====================
 async function loadParkingPage() {
     const query = state.search ? `?residentId=${encodeURIComponent(state.search)}` : '';
@@ -1133,6 +1269,26 @@ pageContainer.addEventListener('click', async event => {
         });
     }
     if (action === 'add-resident') return openResidentModal();
+    if (action === 'view-resident') {
+        const resident = state.residents.find(item => item.residentId === button.dataset.id);
+        if (resident) openResidentDetail(resident);
+        return;
+    }
+    if (action === 'resident-sort') {
+        const key = button.dataset.key;
+        if (residentView.sortKey === key) {
+            residentView.sortDir = residentView.sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+            residentView.sortKey = key;
+            residentView.sortDir = 'asc';
+        }
+        residentView.page = 1;
+        return renderResidents();
+    }
+    if (action === 'resident-page') {
+        residentView.page = Number(button.dataset.pageNum);
+        return renderResidents();
+    }
     if (action === 'edit-resident') {
         const resident = state.residents.find(item => item.residentId === button.dataset.id);
         return openResidentModal(resident);

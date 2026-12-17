@@ -31,6 +31,47 @@ bool confirmAction(const string& message) {
 }
 } // namespace
 
+ResidentOverview buildResidentOverview(const DataStore& store, const string& residentId) {
+    ResidentOverview overview; // 聚合结果
+
+    // 车位：一位住户最多一个车位，找到即填充。
+    for (const ParkingSpace& space : store.parkingSpaces) {
+        if (space.residentId == residentId) {
+            overview.parkingId = space.parkingId;
+            overview.parkingLocation = space.location;
+            overview.parkingMonthlyFee = space.monthlyFee;
+            break;
+        }
+    }
+
+    // 待缴账单：统计数量并累加金额。
+    for (const Bill& bill : store.bills) {
+        if (bill.residentId == residentId && bill.status == "待缴费") {
+            ++overview.pendingBills;
+            overview.pendingBillAmount += bill.amount;
+        }
+    }
+
+    // 报修与投诉：分别统计总数和未完成数。
+    for (const RepairRecord& record : store.repairs) {
+        if (record.residentId == residentId) {
+            ++overview.repairs;
+            if (record.status != "已完成") {
+                ++overview.openRepairs;
+            }
+        }
+    }
+    for (const ComplaintRecord& record : store.complaints) {
+        if (record.residentId == residentId) {
+            ++overview.complaints;
+            if (record.status != "已完成") {
+                ++overview.openComplaints;
+            }
+        }
+    }
+    return overview;
+}
+
 ResidentManager::ResidentManager(DataStore& store)
     : store_(store) {
 }

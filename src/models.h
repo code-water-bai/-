@@ -99,6 +99,20 @@ struct FeeItem {
     std::string cycle;        // 收费周期：每月、每季度、每年等
 };
 
+// 住户关联概况：把车位、账单、报修、投诉的统计结果聚合在一起，
+// 供前端住户档案页一次性展示，避免多次请求接口。
+struct ResidentOverview {
+    std::string parkingId;        // 车位编号，未分配时为空
+    std::string parkingLocation;  // 车位位置
+    double parkingMonthlyFee = 0; // 车位月费
+    int pendingBills = 0;         // 待缴账单数
+    double pendingBillAmount = 0; // 待缴账单金额
+    int repairs = 0;              // 报修总数
+    int openRepairs = 0;          // 未完成报修数
+    int complaints = 0;           // 投诉总数
+    int openComplaints = 0;       // 未完成投诉数
+};
+
 // 待缴账单：管理员下发收费项目后生成，住户按账单缴费。
 struct Bill {
     std::string billId;        // 账单编号，例如 B001

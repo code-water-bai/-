@@ -111,3 +111,8 @@ private:
     // 生成下一个车位编号。
     std::string nextParkingId() const;
 };
+
+// 按住户编号聚合其关联概况（车位、待缴账单、报修、投诉）。
+// 参数 store：共享数据仓库；residentId：待统计的住户编号。
+// 返回值：统计结果；住户不存在时返回全零结构。
+ResidentOverview buildResidentOverview(const DataStore& store, const std::string& residentId);
